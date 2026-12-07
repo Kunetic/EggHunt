@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening
+from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening, rotate_item
 from egghunt.layout.layout_file import check_layout, load_layout
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
@@ -100,3 +100,25 @@ def test_robot_start_moves_and_keeps_its_rotation(layout) -> None:
 def test_moving_an_unknown_item_is_refused(layout) -> None:
     with pytest.raises(ValueError, match="Unknown furniture"):
         move_item(layout, "w1", 1.0, 0.0)
+
+
+def test_rotation_close_to_45_degrees_snaps_to_it(layout) -> None:
+    new = rotate_item(layout, "table1", 48.7)
+
+    assert new.furniture[0].rotation == 45
+
+
+def test_rotation_away_from_45_degrees_is_rounded(layout) -> None:
+    new = rotate_item(layout, "table1", 31.6)
+
+    assert new.furniture[0].rotation == 32
+
+
+def test_rotation_is_kept_between_0_and_360(layout) -> None:
+    assert rotate_item(layout, "robot", -90.2).robot_start.rotation == 270
+    assert rotate_item(layout, "robot", 358).robot_start.rotation == 0
+
+
+def test_rotating_an_unknown_item_is_refused(layout) -> None:
+    with pytest.raises(ValueError, match="Unknown furniture"):
+        rotate_item(layout, "door1", 10)

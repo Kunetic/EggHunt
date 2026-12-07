@@ -8,6 +8,9 @@ const ROBOT_RADIUS = 0.17; // Meters; roughly Stretch's footprint.
 const MIN_SCALE = 10; // Pixels per meter.
 const MAX_SCALE = 1000;
 const FIT_MARGIN = 1.0; // Meters of space around the layout when fitting it into view.
+const ROTATE_GAP = 10; // Pixels between an item's edge and the start of its rotate handle's line.
+const ROTATE_LENGTH = 40; // Pixels from the start of the line to the handle's circle.
+const ROTATE_RADIUS = 6; // Pixels.
 
 export class PlanView {
   constructor(svg) {
@@ -79,6 +82,7 @@ export class PlanView {
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
     this.drawRobotStart(layout.robot_start, selection);
     layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), selection));
+    this.drawRotateHandle(layout, selection);
 
     if (previewLine) {
       this.drawPreviewLine(previewLine);
@@ -205,6 +209,42 @@ export class PlanView {
       "data-id": "robot",
     });
     this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: "robot-heading" });
+  }
+
+  // Draw a handle for turning the selected piece of furniture or the robot's start spot:
+  // a line pointing outward the way the item faces, ending in a circle to drag around.
+  // It starts just past the item's edge and is drawn last, so it stays on top.
+  drawRotateHandle(layout, selection) {
+    const isRobot = selection === "robot";
+    const item = isRobot ? layout.robot_start : layout.furniture.find((piece) => piece.id === selection);
+    if (!item) {
+      return;
+    }
+
+    // Find where the line starts and ends, in screen pixels.
+    const reach = isRobot ? ROBOT_RADIUS : item.size[0] / 2;
+    const angle = (item.rotation * Math.PI) / 180;
+    const [centerX, centerY] = this.toScreen(item.x, item.y);
+    const inner = reach * this.scale + ROTATE_GAP;
+    const outer = inner + ROTATE_LENGTH;
+    const [directionX, directionY] = [Math.cos(angle), -Math.sin(angle)];
+
+    const handle = { "data-kind": "rotate", "data-id": selection };
+    this.addElement("line", {
+      x1: centerX + directionX * inner,
+      y1: centerY + directionY * inner,
+      x2: centerX + directionX * outer,
+      y2: centerY + directionY * outer,
+      class: "rotate-line",
+      ...handle,
+    });
+    this.addElement("circle", {
+      cx: centerX + directionX * outer,
+      cy: centerY + directionY * outer,
+      r: ROTATE_RADIUS,
+      class: "rotate-handle",
+      ...handle,
+    });
   }
 
   // Draw a node as a square as wide as the thickest wall it connects, like the corner posts in 3D.

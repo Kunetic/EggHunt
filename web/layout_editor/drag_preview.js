@@ -6,14 +6,20 @@ const MIN_OPENING_WIDTH = 0.3; // Meters; only for the preview, the server has t
 
 // Return a copy of the layout with the dragged item moved to follow the mouse.
 // The item is a node, a wall, a door or window, one end of a door or window,
-// a piece of furniture or the robot's start spot.
+// a piece of furniture or the robot's start spot, or the rotate handle of one of those.
 export function previewLayout(layout, item, startWorld, cursor) {
   if (item.kind === "node" || item.kind === "wall") {
     return movedNodes(layout, item, cursor[0] - startWorld[0], cursor[1] - startWorld[1]);
   }
 
   if (item.kind === "furniture" || item.kind === "robot") {
-    return movedItem(layout, item, cursor[0] - startWorld[0], cursor[1] - startWorld[1]);
+    const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
+    return changedItem(layout, item.id, (thing) => ({ ...thing, x: thing.x + deltaX, y: thing.y + deltaY }));
+  }
+
+  // The rotate handle turns the item so the handle points at the mouse.
+  if (item.kind === "rotate") {
+    return changedItem(layout, item.id, (thing) => ({ ...thing, rotation: angleTo(thing, cursor) }));
   }
 
   const opening = layout.openings.find((candidate) => candidate.id === item.id);
@@ -54,14 +60,18 @@ function movedNodes(layout, item, deltaX, deltaY) {
   return { ...layout, nodes };
 }
 
-// Return a copy of the layout with a piece of furniture or the robot's start spot shifted.
-function movedItem(layout, item, deltaX, deltaY) {
-  const shift = (thing) => ({ ...thing, x: thing.x + deltaX, y: thing.y + deltaY });
-
-  if (item.kind === "robot") {
-    return { ...layout, robot_start: shift(layout.robot_start) };
+// Return a copy of the layout with a piece of furniture or the robot's start spot changed.
+function changedItem(layout, id, change) {
+  if (id === "robot") {
+    return { ...layout, robot_start: change(layout.robot_start) };
   }
-  return { ...layout, furniture: layout.furniture.map((piece) => (piece.id === item.id ? shift(piece) : piece)) };
+
+  return { ...layout, furniture: layout.furniture.map((piece) => (piece.id === id ? change(piece) : piece)) };
+}
+
+// Return the angle in degrees from an item's center to a point.
+function angleTo(item, [x, y]) {
+  return (Math.atan2(y - item.y, x - item.x) * 180) / Math.PI;
 }
 
 // Describe a wall by its start point, its direction (one meter long) and its length.

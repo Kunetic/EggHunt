@@ -68,6 +68,13 @@ def test_move_item_shifts_the_robot_start(base_url: str) -> None:
     assert body["layout"]["robot_start"]["x"] == 2.5
 
 
+def test_rotate_item_turns_the_table(base_url: str) -> None:
+    status, body = post(f"{base_url}/api/rotate_item", {"id": "table1", "rotation": 30.4})
+
+    assert status == 200
+    assert body["layout"]["furniture"][0]["rotation"] == 30
+
+
 def test_refused_action_returns_the_reason_and_unchanged_layout(base_url: str) -> None:
     status, body = post(f"{base_url}/api/add_wall", {"start": [0, 0], "end": [4, 0], "snap_radius": 0.15})
 

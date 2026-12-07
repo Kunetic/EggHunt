@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from egghunt.editor.layout_session import LayoutSession
-from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening
+from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening, rotate_item
 from egghunt.layout.layout_file import Layout, layout_to_dict
 from egghunt.layout.property_edits import set_properties
 from egghunt.layout.wall_edits import add_wall, move_node, move_wall
@@ -67,6 +67,12 @@ def edit_move_item(layout: Layout, params: dict) -> tuple[Layout, dict]:
     return move_item(layout, params["id"], *params["delta"]), {}
 
 
+def edit_rotate_item(layout: Layout, params: dict) -> tuple[Layout, dict]:
+    """Turn a piece of furniture or the robot's start spot to an angle."""
+
+    return rotate_item(layout, params["id"], params["rotation"]), {}
+
+
 def edit_set_properties(layout: Layout, params: dict) -> tuple[Layout, dict]:
     """Change some fields of one item."""
 
@@ -87,6 +93,7 @@ EDITS: dict[str, Edit] = {
     "move_opening": edit_move_opening,
     "resize_opening": edit_resize_opening,
     "move_item": edit_move_item,
+    "rotate_item": edit_rotate_item,
     "set_properties": edit_set_properties,
     "delete": edit_delete,
 }

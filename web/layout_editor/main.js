@@ -23,7 +23,7 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "furniture", "robot"];
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "furniture", "robot", "rotate"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
 
@@ -191,6 +191,11 @@ async function finishDrag(gesture, world) {
     await runAction("move_wall", { wall: id, delta: dragDistance(gesture, world) });
   } else if (kind === "furniture" || kind === "robot") {
     await runAction("move_item", { id, delta: dragDistance(gesture, world) });
+  } else if (kind === "rotate") {
+    // Send the angle the preview shows; the server snaps and rounds it.
+    const { robot_start: robotStart, furniture } = state.preview;
+    const turned = id === "robot" ? robotStart : furniture.find((piece) => piece.id === id);
+    await runAction("rotate_item", { id, rotation: turned.rotation });
   } else {
     // Doors and windows: send where the preview put them; the server rounds to the grid.
     const moved = state.preview.openings.find((opening) => opening.id === id);

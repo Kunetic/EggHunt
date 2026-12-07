@@ -308,6 +308,19 @@ main {
   fill: #2f6fde;
 }
 
+/* The rotate handle of the selected furniture or robot start. */
+.rotate-line {
+  stroke: #2f6fde;
+  stroke-width: 2;
+}
+
+.rotate-handle {
+  fill: #fff;
+  stroke: #2f6fde;
+  stroke-width: 2;
+  cursor: grab;
+}
+
 .preview {
   stroke: #2f6fde;
   stroke-width: 2;

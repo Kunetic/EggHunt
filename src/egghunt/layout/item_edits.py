@@ -5,6 +5,7 @@ doesn't need to know what kind of item is selected.
 Every function returns a new layout; the old one is left unchanged.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 
 from egghunt.layout.layout_file import Layout, Opening
@@ -18,6 +19,10 @@ OPENING_DEFAULTS = {
     "window": {"width": 1.2, "height": 1.0, "sill": 0.9},
 }
 MIN_OPENING_WIDTH = 0.3
+
+# Turned items snap to multiples of this many degrees when they're within the tolerance.
+ANGLE_STEP = 45
+ANGLE_TOLERANCE = 5
 
 
 def add_opening(layout: Layout, opening_type: str, x: float, y: float, snap_radius: float) -> Layout:
@@ -89,13 +94,32 @@ def move_item(layout: Layout, item_id: str, delta_x: float, delta_y: float) -> L
     def shifted(item):
         return replace(item, x=round(item.x + delta_x, 6), y=round(item.y + delta_y, 6))
 
+    return change_item(layout, item_id, shifted)
+
+
+def rotate_item(layout: Layout, item_id: str, rotation: float) -> Layout:
+    """Turn a piece of furniture or the robot's start spot to an angle in degrees.
+
+    Like drawing walls, the angle snaps to a multiple of 45 degrees when it's close to one;
+    otherwise it's rounded to whole degrees. The result is kept between 0 and 360.
+    """
+
+    nearest = round(rotation / ANGLE_STEP) * ANGLE_STEP
+    rotation = nearest if abs(rotation - nearest) <= ANGLE_TOLERANCE else round(rotation)
+
+    return change_item(layout, item_id, lambda item: replace(item, rotation=rotation % 360))
+
+
+def change_item(layout: Layout, item_id: str, change: Callable) -> Layout:
+    """Return a layout where a piece of furniture or the robot's start spot is swapped for its changed version."""
+
     if item_id == ROBOT_ID:
-        return replace(layout, robot_start=shifted(layout.robot_start))
+        return replace(layout, robot_start=change(layout.robot_start))
 
     if not any(piece.id == item_id for piece in layout.furniture):
         raise ValueError(f"Unknown furniture {item_id}")
 
-    return replace(layout, furniture=[shifted(piece) if piece.id == item_id else piece for piece in layout.furniture])
+    return replace(layout, furniture=[change(piece) if piece.id == item_id else piece for piece in layout.furniture])
 
 
 def find_opening(layout: Layout, opening_id: str) -> Opening:

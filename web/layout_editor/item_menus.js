@@ -38,7 +38,7 @@ function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
 
   // The robot's start spot can't be deleted.
   const entries = [{ label: "Properties", action: () => openProperties(item.id, x, y) }];
-  if (item.kind !== "robot") {
+  if (item.id !== "robot") {
     entries.push({ label: "Delete", shortcut: "Del", action: deleteSelection });
   }
   showMenu(x, y, entries);
