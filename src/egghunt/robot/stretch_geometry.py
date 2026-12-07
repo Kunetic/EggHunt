@@ -8,6 +8,7 @@ ARM_SIDE_REACH = 0.417  # Meters sideways from the base's center to the grasp po
 ARM_FORWARD_OFFSET = -0.022  # Meters along the robot's forward direction from the base's center to the arm.
 GRASP_ABOVE_LIFT = 0.105  # Meters from the lift's target to the grasp point's height; the lift sags a little.
 ARM_MAX = 0.52  # The arm's longest extension.
+ARM_SPEED = 0.15  # Meters per second the arm is moved at; its motor alone would go about 0.7.
 LIFT_MIN_FOR_STOWING = 0.3  # Below this the folded gripper rests on the base.
 STOWED_RADIUS = 0.26  # Meters from the base's center to its farthest part, with the gripper folded in.
 
