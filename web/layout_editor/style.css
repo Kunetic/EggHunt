@@ -304,8 +304,11 @@ main {
   fill: #b5bac2;
 }
 
+/* A selected node looks like the other drag handles: white with a blue outline. */
 .node.selected {
-  fill: #2f6fde;
+  fill: #fff;
+  stroke: #2f6fde;
+  stroke-width: 2;
 }
 
 /* The rotate handle of the selected furniture or robot start. */
