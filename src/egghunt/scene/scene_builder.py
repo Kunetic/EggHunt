@@ -57,9 +57,9 @@ def copy_physics_options(robot_spec: mujoco.MjSpec, scene: mujoco.MjSpec) -> Non
 def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
     """Add a checkered floor under the whole layout and a light shining down on it."""
 
-    # Find the middle and size of the area the walls cover.
-    xs = [node.x for node in layout.nodes.values()]
-    ys = [node.y for node in layout.nodes.values()]
+    # Find the middle and size of the area the walls and the robot cover.
+    xs = [node.x for node in layout.nodes.values()] + [layout.robot_start.x]
+    ys = [node.y for node in layout.nodes.values()] + [layout.robot_start.y]
     center_x, center_y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     half_x = (max(xs) - min(xs)) / 2 + FLOOR_MARGIN
     half_y = (max(ys) - min(ys)) / 2 + FLOOR_MARGIN

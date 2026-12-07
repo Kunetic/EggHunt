@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- The layout editor page: a top view to edit on the left, MuJoCo Studio's live 3D view on the right. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>EggHunt layout editor</title>
+    <link rel="stylesheet" href="/layout_editor/style.css" />
+  </head>
+  <body>
+    <header id="toolbar">
+      <button data-mode="select" title="Select and move items (S)">Select</button>
+      <button data-mode="wall" title="Draw walls (W)">Wall</button>
+      <span class="separator"></span>
+      <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <button id="delete" title="Delete the selected item (Delete)">Delete</button>
+      <span class="separator"></span>
+      <span id="hint"></span>
+      <span id="status"></span>
+    </header>
+    <main>
+      <svg id="plan"></svg>
+      <iframe id="studio" title="MuJoCo Studio 3D view"></iframe>
+    </main>
+    <script type="module" src="/layout_editor/main.js"></script>
+  </body>
+</html>

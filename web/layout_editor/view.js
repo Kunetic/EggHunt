@@ -1,0 +1,219 @@
+// Draws a layout in top view as SVG, and handles panning and zooming.
+// World coordinates are meters with y pointing up.
+// Screen coordinates are pixels inside the SVG with y pointing down.
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MIN_WALL_PIXELS = 6; // Thin walls stay wide enough to click.
+const NODE_RADIUS_PIXELS = 5;
+const ROBOT_RADIUS = 0.17; // Meters; roughly Stretch's footprint.
+const MIN_SCALE = 10; // Pixels per meter.
+const MAX_SCALE = 1000;
+const FIT_MARGIN = 1.0; // Meters of space around the layout when fitting it into view.
+
+export class PlanView {
+  constructor(svg) {
+    this.svg = svg;
+    this.scale = 80;
+    this.offsetX = 0;
+    this.offsetY = 0;
+  }
+
+  // Convert a world point (meters) to a screen point (pixels).
+  toScreen(x, y) {
+    return [x * this.scale + this.offsetX, -y * this.scale + this.offsetY];
+  }
+
+  // Convert a screen point (pixels) to a world point (meters).
+  toWorld(screenX, screenY) {
+    return [(screenX - this.offsetX) / this.scale, -(screenY - this.offsetY) / this.scale];
+  }
+
+  // Return where a mouse event happened, in screen pixels inside the SVG.
+  eventToScreen(event) {
+    const bounds = this.svg.getBoundingClientRect();
+
+    return [event.clientX - bounds.left, event.clientY - bounds.top];
+  }
+
+  // Return where a mouse event happened, in world meters.
+  eventToWorld(event) {
+    return this.toWorld(...this.eventToScreen(event));
+  }
+
+  // Shift the view by a number of pixels.
+  pan(deltaX, deltaY) {
+    this.offsetX += deltaX;
+    this.offsetY += deltaY;
+  }
+
+  // Zoom in or out while keeping the point under the mouse in place.
+  zoomAt(screenX, screenY, factor) {
+    const [worldX, worldY] = this.toWorld(screenX, screenY);
+    this.scale = Math.min(Math.max(this.scale * factor, MIN_SCALE), MAX_SCALE);
+    this.offsetX = screenX - worldX * this.scale;
+    this.offsetY = screenY + worldY * this.scale;
+  }
+
+  // Zoom and center the view so the whole layout fits.
+  fit(layout) {
+    const xs = [...layout.nodes.map((node) => node.x), layout.robot_start.x];
+    const ys = [...layout.nodes.map((node) => node.y), layout.robot_start.y];
+    const left = Math.min(...xs) - FIT_MARGIN;
+    const right = Math.max(...xs) + FIT_MARGIN;
+    const bottom = Math.min(...ys) - FIT_MARGIN;
+    const top = Math.max(...ys) + FIT_MARGIN;
+
+    const { width, height } = this.svg.getBoundingClientRect();
+    this.scale = Math.min(width / (right - left), height / (top - bottom));
+    this.offsetX = width / 2 - ((left + right) / 2) * this.scale;
+    this.offsetY = height / 2 + ((bottom + top) / 2) * this.scale;
+  }
+
+  // Redraw everything. The selection is highlighted; the preview line shows a wall being drawn.
+  render(layout, selection, previewLine) {
+    this.svg.replaceChildren();
+    const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
+
+    this.drawGrid();
+    layout.furniture.forEach((piece) => this.drawFurniture(piece, selection));
+    layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
+    layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
+    this.drawRobotStart(layout.robot_start);
+    layout.nodes.forEach((node) => this.drawNode(node, selection));
+
+    if (previewLine) {
+      this.drawPreviewLine(previewLine);
+    }
+  }
+
+  // Draw grid lines every half meter, with stronger lines every meter.
+  drawGrid() {
+    const { width, height } = this.svg.getBoundingClientRect();
+    const [left, top] = this.toWorld(0, 0);
+    const [right, bottom] = this.toWorld(width, height);
+    const step = this.scale < 30 ? 1 : 0.5;
+
+    for (let x = Math.floor(left / step) * step; x <= right; x += step) {
+      const [screenX] = this.toScreen(x, 0);
+      const kind = isWholeMeter(x) ? "grid-major" : "grid-minor";
+      this.addElement("line", { x1: screenX, y1: 0, x2: screenX, y2: height, class: kind });
+    }
+
+    for (let y = Math.floor(bottom / step) * step; y <= top; y += step) {
+      const [, screenY] = this.toScreen(0, y);
+      const kind = isWholeMeter(y) ? "grid-major" : "grid-minor";
+      this.addElement("line", { x1: 0, y1: screenY, x2: width, y2: screenY, class: kind });
+    }
+  }
+
+  // Draw a wall as a thick line between its two nodes.
+  drawWall(wall, nodes, selection) {
+    const [x1, y1] = this.toScreen(nodes.get(wall.start).x, nodes.get(wall.start).y);
+    const [x2, y2] = this.toScreen(nodes.get(wall.end).x, nodes.get(wall.end).y);
+
+    this.addElement("line", {
+      x1, y1, x2, y2,
+      "stroke-width": Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS),
+      class: classes("wall", wall.id === selection),
+      "data-kind": "wall",
+      "data-id": wall.id,
+    });
+  }
+
+  // Draw a door or window as a colored stretch on top of its wall.
+  drawOpening(opening, walls, nodes, selection) {
+    const wall = walls.find((item) => item.id === opening.wall);
+    const start = nodes.get(wall.start);
+    const end = nodes.get(wall.end);
+
+    // Find the opening's two ends along the wall.
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    const directionX = (end.x - start.x) / length;
+    const directionY = (end.y - start.y) / length;
+    const near = opening.offset;
+    const far = opening.offset + opening.width;
+    const [x1, y1] = this.toScreen(start.x + directionX * near, start.y + directionY * near);
+    const [x2, y2] = this.toScreen(start.x + directionX * far, start.y + directionY * far);
+
+    this.addElement("line", {
+      x1, y1, x2, y2,
+      "stroke-width": Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS) + 2,
+      class: classes(`opening ${opening.type}`, opening.id === selection),
+      "data-kind": "opening",
+      "data-id": opening.id,
+    });
+  }
+
+  // Draw a piece of furniture as a turned rectangle.
+  drawFurniture(piece, selection) {
+    const [width, depth] = piece.size;
+    const angle = (piece.rotation * Math.PI) / 180;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([signX, signY]) => {
+      const localX = (signX * width) / 2;
+      const localY = (signY * depth) / 2;
+      const x = piece.x + localX * Math.cos(angle) - localY * Math.sin(angle);
+      const y = piece.y + localX * Math.sin(angle) + localY * Math.cos(angle);
+
+      return this.toScreen(x, y).join(",");
+    });
+
+    this.addElement("polygon", {
+      points: corners.join(" "),
+      class: classes("furniture", piece.id === selection),
+      "data-kind": "furniture",
+      "data-id": piece.id,
+    });
+  }
+
+  // Draw the robot's start spot as a circle with a line showing which way it faces.
+  drawRobotStart(start) {
+    const angle = (start.rotation * Math.PI) / 180;
+    const [centerX, centerY] = this.toScreen(start.x, start.y);
+    const [tipX, tipY] = this.toScreen(start.x + Math.cos(angle) * ROBOT_RADIUS, start.y + Math.sin(angle) * ROBOT_RADIUS);
+
+    this.addElement("circle", { cx: centerX, cy: centerY, r: ROBOT_RADIUS * this.scale, class: "robot" });
+    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, stroke: "#7a5a1a", "stroke-width": 2 });
+  }
+
+  // Draw a node as a small handle that can be dragged.
+  drawNode(node, selection) {
+    const [cx, cy] = this.toScreen(node.x, node.y);
+
+    this.addElement("circle", {
+      cx, cy,
+      r: NODE_RADIUS_PIXELS,
+      class: classes("node", node.id === selection),
+      "data-kind": "node",
+      "data-id": node.id,
+    });
+  }
+
+  // Draw a dashed line for the wall being drawn. The line is given in world meters.
+  drawPreviewLine([start, end]) {
+    const [x1, y1] = this.toScreen(...start);
+    const [x2, y2] = this.toScreen(...end);
+
+    this.addElement("line", { x1, y1, x2, y2, class: "preview" });
+  }
+
+  // Create an SVG element with the given attributes and add it to the drawing.
+  addElement(tag, attributes) {
+    const element = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      element.setAttribute(name, value);
+    }
+    this.svg.appendChild(element);
+
+    return element;
+  }
+}
+
+// Build a class list, adding "selected" when the item is selected.
+function classes(base, selected) {
+  return selected ? `${base} selected` : base;
+}
+
+// Tell whether a grid line sits on a whole meter.
+function isWholeMeter(value) {
+  return Math.abs(value - Math.round(value)) < 1e-6;
+}

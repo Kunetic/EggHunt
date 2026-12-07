@@ -1,0 +1,160 @@
+/* Styles for the layout editor: toolbar on top, top view and 3D view side by side. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  background: #1e1f22;
+  color: #ddd;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Toolbar */
+
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #2b2d31;
+  border-bottom: 1px solid #111;
+}
+
+#toolbar button {
+  padding: 4px 12px;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #3a3c42;
+  color: #ddd;
+  cursor: pointer;
+}
+
+#toolbar button.active {
+  background: #4a6fa5;
+  border-color: #7aa2e0;
+}
+
+#toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.separator {
+  width: 1px;
+  height: 20px;
+  background: #555;
+  margin: 0 4px;
+}
+
+#hint {
+  color: #999;
+}
+
+#status {
+  margin-left: auto;
+}
+
+#status.error {
+  color: #ff7b72;
+}
+
+/* Main area: top view and 3D view */
+
+main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+#plan {
+  flex: 1;
+  background: #f4f3ef;
+  cursor: default;
+  user-select: none;
+}
+
+#plan.wall-mode {
+  cursor: crosshair;
+}
+
+#studio {
+  flex: 1;
+  border: none;
+  border-left: 1px solid #111;
+  background: #000;
+}
+
+/* Top view drawing */
+
+.grid-minor {
+  stroke: #e2e0da;
+  stroke-width: 1;
+}
+
+.grid-major {
+  stroke: #cfccc4;
+  stroke-width: 1;
+}
+
+.wall {
+  stroke: #555a63;
+  stroke-linecap: square;
+  cursor: pointer;
+}
+
+.wall.selected {
+  stroke: #2f6fde;
+}
+
+.door {
+  stroke: #c98b4a;
+}
+
+.window {
+  stroke: #6cb6e8;
+}
+
+.opening.selected {
+  stroke: #2f6fde;
+}
+
+.furniture {
+  fill: #c9a67e;
+  stroke: #8a6a45;
+  stroke-width: 1.5;
+}
+
+.furniture.selected {
+  stroke: #2f6fde;
+  stroke-width: 3;
+}
+
+.robot {
+  fill: #e8b04a;
+  stroke: #7a5a1a;
+  stroke-width: 1.5;
+}
+
+.node {
+  fill: #fff;
+  stroke: #555a63;
+  stroke-width: 1.5;
+  cursor: move;
+}
+
+.node.selected {
+  fill: #2f6fde;
+}
+
+.preview {
+  stroke: #2f6fde;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}

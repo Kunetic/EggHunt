@@ -10,7 +10,7 @@ All lengths are in meters and all rotations in degrees.
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 LAYOUT_VERSION = 1
@@ -104,6 +104,21 @@ class Layout:
 
         return [opening for opening in self.openings if opening.wall == wall.id]
 
+    def walls_at(self, node_id: str) -> list[Wall]:
+        """Return the walls that start or end at a node."""
+
+        return [wall for wall in self.walls if node_id in (wall.start, wall.end)]
+
+    def new_id(self, prefix: str) -> str:
+        """Return an unused id made of a prefix and a number, like "w7"."""
+
+        used = {*self.nodes, *(item.id for item in [*self.walls, *self.openings, *self.furniture])}
+        number = 1
+        while f"{prefix}{number}" in used:
+            number += 1
+
+        return f"{prefix}{number}"
+
 
 def load_layout(path: Path) -> Layout:
     """Read a layout file and check that it makes sense."""
@@ -125,6 +140,31 @@ def load_layout(path: Path) -> Layout:
     check_layout(layout)
 
     return layout
+
+
+def layout_to_dict(layout: Layout) -> dict:
+    """Turn a layout into plain data in the same shape as a layout file."""
+
+    return {
+        "version": LAYOUT_VERSION,
+        "nodes": [asdict(node) for node in layout.nodes.values()],
+        "walls": [asdict(wall) for wall in layout.walls],
+        "openings": [asdict(opening) for opening in layout.openings],
+        "furniture": [{**asdict(piece), "size": list(piece.size)} for piece in layout.furniture],
+        "robot_start": asdict(layout.robot_start),
+    }
+
+
+def save_layout(layout: Layout, path: Path) -> None:
+    """Write a layout to a file.
+
+    The file is written under a temporary name first and then swapped in,
+    so a program watching the file never reads it half-written.
+    """
+
+    temporary_path = path.with_name(f".{path.name}.tmp")
+    temporary_path.write_text(json.dumps(layout_to_dict(layout), indent=2) + "\n")
+    temporary_path.replace(path)
 
 
 def check_layout(layout: Layout) -> None:
