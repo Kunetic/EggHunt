@@ -81,7 +81,8 @@ export class PlanView {
     layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
     this.drawRobotStart(layout.robot_start, selection);
-    layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), selection));
+    const marked = markedNodes(layout.walls, selection);
+    layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), marked.has(node.id)));
     this.drawRotateHandle(layout, selection);
 
     if (previewLine) {
@@ -248,7 +249,8 @@ export class PlanView {
   }
 
   // Draw a node as a square as wide as the thickest wall it connects, like the corner posts in 3D.
-  drawNode(node, thickness, selection) {
+  // A marked node is drawn as selected.
+  drawNode(node, thickness, marked) {
     const [centerX, centerY] = this.toScreen(node.x, node.y);
     const size = Math.max(thickness * this.scale, MIN_WALL_PIXELS);
 
@@ -257,7 +259,7 @@ export class PlanView {
       y: centerY - size / 2,
       width: size,
       height: size,
-      class: classes("node", node.id === selection),
+      class: classes("node", marked),
       "data-kind": "node",
       "data-id": node.id,
     });
@@ -288,6 +290,13 @@ function thickestWallAt(walls, nodeId) {
   const thicknesses = walls.filter((wall) => wall.start === nodeId || wall.end === nodeId).map((wall) => wall.thickness);
 
   return Math.max(0, ...thicknesses);
+}
+
+// Return the ids of the nodes to show as selected: the selected node, or both ends of the selected wall.
+function markedNodes(walls, selection) {
+  const wall = walls.find((candidate) => candidate.id === selection);
+
+  return new Set(wall ? [wall.start, wall.end] : [selection]);
 }
 
 // Build a class list, adding "selected" when the item is selected.
