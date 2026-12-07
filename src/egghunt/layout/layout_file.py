@@ -2,7 +2,7 @@
 
 A layout file describes one apartment seen from above.
 It lists wall corners (nodes), the walls between them, doors and windows in those walls,
-furniture, and where the robot starts.
+and furniture. What happens in the apartment, like where the robot starts, is in a task file.
 Walls share nodes, so moving one corner moves every wall connected to it.
 The scene builder turns a layout into a MuJoCo scene.
 All lengths are in meters and all rotations in degrees.
@@ -12,6 +12,8 @@ import json
 import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from egghunt.json_files import save_json
 
 LAYOUT_VERSION = 1
 
@@ -69,15 +71,6 @@ class Furniture:
 
 
 @dataclass(frozen=True)
-class RobotStart:
-    """Where the robot stands and which way it faces when the scene starts."""
-
-    x: float
-    y: float
-    rotation: float
-
-
-@dataclass(frozen=True)
 class Layout:
     """Everything in one apartment layout."""
 
@@ -85,7 +78,6 @@ class Layout:
     walls: list[Wall]
     openings: list[Opening]
     furniture: list[Furniture]
-    robot_start: RobotStart
 
     def wall_ends(self, wall: Wall) -> tuple[Node, Node]:
         """Return the start and end node of a wall."""
@@ -134,7 +126,6 @@ def load_layout(path: Path) -> Layout:
         walls=[Wall(**wall) for wall in data["walls"]],
         openings=[Opening(**opening) for opening in data.get("openings", [])],
         furniture=[Furniture(**{**piece, "size": tuple(piece["size"])}) for piece in data.get("furniture", [])],
-        robot_start=RobotStart(**data["robot_start"]),
     )
 
     check_layout(layout)
@@ -151,20 +142,13 @@ def layout_to_dict(layout: Layout) -> dict:
         "walls": [asdict(wall) for wall in layout.walls],
         "openings": [asdict(opening) for opening in layout.openings],
         "furniture": [{**asdict(piece), "size": list(piece.size)} for piece in layout.furniture],
-        "robot_start": asdict(layout.robot_start),
     }
 
 
 def save_layout(layout: Layout, path: Path) -> None:
-    """Write a layout to a file.
+    """Write a layout to a file, safely for programs watching it."""
 
-    The file is written under a temporary name first and then swapped in,
-    so a program watching the file never reads it half-written.
-    """
-
-    temporary_path = path.with_name(f".{path.name}.tmp")
-    temporary_path.write_text(json.dumps(layout_to_dict(layout), indent=2) + "\n")
-    temporary_path.replace(path)
+    save_json(layout_to_dict(layout), path)
 
 
 def check_layout(layout: Layout) -> None:

@@ -58,8 +58,9 @@ export class PlanView {
 
   // Zoom and center the view so the whole layout fits.
   fit(layout) {
-    const xs = [...layout.nodes.map((node) => node.x), layout.robot_start.x];
-    const ys = [...layout.nodes.map((node) => node.y), layout.robot_start.y];
+    const points = layout.robot_start ? [...layout.nodes, layout.robot_start] : layout.nodes;
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
     const left = Math.min(...xs) - FIT_MARGIN;
     const right = Math.max(...xs) + FIT_MARGIN;
     const bottom = Math.min(...ys) - FIT_MARGIN;
@@ -80,7 +81,9 @@ export class PlanView {
     layout.furniture.forEach((piece) => this.drawFurniture(piece, selection));
     layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
-    this.drawRobotStart(layout.robot_start, selection);
+    if (layout.robot_start) {
+      this.drawRobotStart(layout.robot_start, selection);
+    }
     const marked = markedNodes(layout.walls, selection);
     layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), marked.has(node.id)));
     this.drawRotateHandle(layout, selection);

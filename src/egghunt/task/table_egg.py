@@ -1,6 +1,6 @@
-"""A first, simple task: pick up one egg lying on a table, close to the table's edge.
+"""Places an egg on a table, close to the table's edge, where the robot can reach it.
 
-It places the egg and tells the controller from which side to reach for it.
+It also tells the controller from which side to reach for the egg.
 The full egg placer, with hiding spots, comes later.
 """
 
@@ -12,7 +12,6 @@ import mujoco
 from egghunt.layout.layout_file import Furniture
 from egghunt.scene.egg import EGG_RADIUS, add_egg
 
-EGG_ID = "egg1"
 EDGE_INSET = 0.1  # Meters between the table's edge and the egg's center.
 DROP_HEIGHT = 0.005  # Meters above the table top, so the egg settles onto it.
 
@@ -26,7 +25,7 @@ class TableEgg:
     approach: tuple[float, float]
 
 
-def place_egg_on_table(scene: mujoco.MjSpec, table: Furniture) -> TableEgg:
+def place_egg_on_table(scene: mujoco.MjSpec, egg_id: str, table: Furniture) -> TableEgg:
     """Put an egg on a table, near the middle of one long edge.
 
     The robot reaches across that edge, toward the table's middle.
@@ -40,6 +39,6 @@ def place_egg_on_table(scene: mujoco.MjSpec, table: Furniture) -> TableEgg:
     distance = depth / 2 - EDGE_INSET
     position = (table.x - inward[0] * distance, table.y - inward[1] * distance, height + EGG_RADIUS + DROP_HEIGHT)
 
-    add_egg(scene, EGG_ID, position)
+    add_egg(scene, egg_id, position)
 
-    return TableEgg(EGG_ID, position, inward)
+    return TableEgg(egg_id, position, inward)

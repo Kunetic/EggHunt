@@ -1,6 +1,9 @@
-"""Opens a layout file in MuJoCo Studio and rebuilds the 3D scene whenever the file is saved.
+"""Opens a layout or task file in MuJoCo Studio and rebuilds the 3D scene whenever a file is saved.
 
-Usage: uv run python scripts/view_layout.py data/layouts/test_room.json
+Usage: uv run python scripts/view_layout.py data/tasks/test_task.json
+
+A task file shows its apartment with the robot, the basket and the eggs;
+a layout file shows only the apartment.
 Then open http://localhost:8080 in a browser.
 
 Studio shows the scene in a browser by default, because its own window crashes
@@ -21,15 +24,15 @@ def main() -> None:
     """Start Studio with the layout plugin and live reloading turned on."""
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("layout", type=Path, help="Path to a layout JSON file.")
+    parser.add_argument("file", type=Path, help="Path to a task or layout JSON file.")
     parser.add_argument("--gfx", default="web", choices=viewer_protocol.GFX_MODES, help="Studio graphics mode.")
     args = parser.parse_args()
 
     # The browser viewer only accepts connections from this computer.
     config = viewer_protocol.ViewerConfig(
-        title=f"EggHunt: {args.layout.name}", gfx=args.gfx, private=True, hot_reload="model"
+        title=f"EggHunt: {args.file.name}", gfx=args.gfx, private=True, hot_reload="model"
     )
-    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, LayoutScenePlugin(args.layout.resolve())]
+    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, LayoutScenePlugin(args.file.resolve())]
     launch_passive.run(config, plugins=plugins)
 
 

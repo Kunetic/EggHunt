@@ -91,12 +91,6 @@ def test_table_moves_by_whole_grid_steps(layout) -> None:
     assert layout.furniture[0].x == 2.0
 
 
-def test_robot_start_moves_and_keeps_its_rotation(layout) -> None:
-    new = move_item(layout, "robot", 1.0, 0.5)
-
-    assert (new.robot_start.x, new.robot_start.y, new.robot_start.rotation) == (2.5, 2.0, 90)
-
-
 def test_moving_an_unknown_item_is_refused(layout) -> None:
     with pytest.raises(ValueError, match="Unknown furniture"):
         move_item(layout, "w1", 1.0, 0.0)
@@ -115,8 +109,8 @@ def test_rotation_away_from_45_degrees_is_rounded(layout) -> None:
 
 
 def test_rotation_is_kept_between_0_and_360(layout) -> None:
-    assert rotate_item(layout, "robot", -90.2).robot_start.rotation == 270
-    assert rotate_item(layout, "robot", 358).robot_start.rotation == 0
+    assert rotate_item(layout, "table1", -90.2).furniture[0].rotation == 270
+    assert rotate_item(layout, "table1", 358).furniture[0].rotation == 0
 
 
 def test_rotating_an_unknown_item_is_refused(layout) -> None:

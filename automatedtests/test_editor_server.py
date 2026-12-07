@@ -10,19 +10,20 @@ from pathlib import Path
 import pytest
 
 from egghunt.editor.editor_server import EditorServer
-from egghunt.editor.layout_session import LayoutSession
+from egghunt.editor.editor_session import EditorSession
 
 PROJECT = Path(__file__).parent.parent
-TEST_ROOM = PROJECT / "automatedtests" / "data" / "test_room.json"
+DATA = PROJECT / "automatedtests" / "data"
 
 
-@pytest.fixture
-def base_url(tmp_path: Path):
-    """Run an editor server on a free port with a copy of the test room."""
+@pytest.fixture(params=["task", "layout"])
+def base_url(request, tmp_path: Path):
+    """Run an editor server on a free port with a copy of the test task, or of the test room only."""
 
-    path = tmp_path / "room.json"
-    shutil.copy(TEST_ROOM, path)
-    server = EditorServer(0, LayoutSession(path), PROJECT / "web", "http://localhost:8080/")
+    shutil.copy(DATA / "test_room.json", tmp_path / "test_room.json")
+    shutil.copy(DATA / "test_task.json", tmp_path / "test_task.json")
+    path = tmp_path / ("test_task.json" if request.param == "task" else "test_room.json")
+    server = EditorServer(0, EditorSession(path), PROJECT / "web", "http://localhost:8080/")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     yield f"http://localhost:{server.server_address[1]}"
@@ -61,11 +62,23 @@ def test_add_wall_returns_the_new_layout_and_end_node(base_url: str) -> None:
     assert body["can_undo"]
 
 
-def test_move_item_shifts_the_robot_start(base_url: str) -> None:
+def test_move_item_shifts_the_robot_start_in_the_task(base_url: str) -> None:
     status, body = post(f"{base_url}/api/move_item", {"id": "robot", "delta": [1.0, 0.0]})
 
-    assert status == 200
-    assert body["layout"]["robot_start"]["x"] == 2.5
+    if base_url_has_task(base_url):
+        assert status == 200
+        assert body["task"]["robot_start"]["x"] == 2.5
+        assert "robot_start" not in body["layout"]
+    else:
+        assert status == 400
+        assert "Open a task file" in body["error"]
+
+
+def base_url_has_task(base_url: str) -> bool:
+    """Tell whether the server under test has a task open."""
+
+    with urllib.request.urlopen(f"{base_url}/api/layout") as response:
+        return json.loads(response.read())["task"] is not None
 
 
 def test_rotate_item_turns_the_table(base_url: str) -> None:

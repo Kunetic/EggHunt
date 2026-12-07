@@ -18,6 +18,5 @@
   ],
   "furniture": [
     {"id": "table1", "type": "table", "x": 2.0, "y": 3.5, "rotation": 0, "size": [1.2, 0.8, 0.75]}
-  ],
-  "robot_start": {"x": 1.5, "y": 1.5, "rotation": 90}
+  ]
 }

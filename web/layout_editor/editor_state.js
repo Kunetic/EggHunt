@@ -1,5 +1,5 @@
 // Holds the editor's state and keeps it in step with the server.
-// The server owns the layout: every action sends a request and takes over the layout it gets back.
+// The server owns the layout and task: every action sends a request and takes over what it gets back.
 // Other modules register a listener to redraw after each action.
 
 import { sendAction } from "./api.js";
@@ -28,9 +28,11 @@ export function onActionDone(listener) {
   listeners.push(listener);
 }
 
-// Take over the layout and undo/redo state the server sent.
+// Take over the layout, task and undo/redo state the server sent.
+// The robot's start spot lives in the task file, but the top view treats it like any other item,
+// so it's added to the layout here. Without a task file there is no robot start to show.
 export function applyState(serverState) {
-  state.layout = serverState.layout;
+  state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null };
   state.canUndo = serverState.can_undo;
   state.canRedo = serverState.can_redo;
 

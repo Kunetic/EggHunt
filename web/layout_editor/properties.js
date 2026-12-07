@@ -3,7 +3,7 @@
 
 // Return what kind of item an id belongs to: "robot", "node", "wall", "opening" or "furniture".
 export function kindOf(layout, id) {
-  if (id === "robot") return "robot";
+  if (id === "robot") return layout.robot_start ? "robot" : null;
   if (layout.nodes.some((node) => node.id === id)) return "node";
   if (layout.walls.some((wall) => wall.id === id)) return "wall";
   if (layout.openings.some((opening) => opening.id === id)) return "opening";

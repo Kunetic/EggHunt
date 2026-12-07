@@ -2,107 +2,85 @@
 
 It serves the editor's web files and answers the editor's requests.
 The browser sends one request per finished action, such as "add a wall from here to there".
-The server applies it to the layout session and sends the whole new layout back.
+The server applies it to the editor session and sends the whole new layout (and task) back.
 All geometry rules live in Python; the browser only draws and sends actions.
 """
 
 import json
 import mimetypes
 from collections.abc import Callable
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from egghunt.editor.layout_session import LayoutSession
+from egghunt.editor.editor_session import Document, EditorSession
 from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening, rotate_item
 from egghunt.layout.layout_file import Layout, layout_to_dict
 from egghunt.layout.property_edits import set_properties
 from egghunt.layout.wall_edits import add_wall, move_node, move_wall
+from egghunt.task.task_edits import TASK_ITEM_IDS, move_task_item, rotate_task_item, set_task_properties
+from egghunt.task.task_file import Task, task_to_dict
 
-# Each edit takes the current layout and the request's parameters,
-# and returns the new layout plus any extra result the editor needs.
-Edit = Callable[[Layout, dict], tuple[Layout, dict]]
+# Each edit takes the current document and the request's parameters,
+# and returns the new document plus any extra result the editor needs.
+Edit = Callable[[Document, dict], tuple[Document, dict]]
 
 
-def edit_add_wall(layout: Layout, params: dict) -> tuple[Layout, dict]:
+def layout_edit(change: Callable[[Layout, dict], Layout]) -> Edit:
+    """Turn a change of the layout into an edit of the document."""
+
+    return lambda document, params: (replace(document, layout=change(document.layout, params)), {})
+
+
+def item_edit(change_layout: Callable[[Layout, dict], Layout], change_task: Callable[[Task, dict], Task]) -> Edit:
+    """Make an edit that changes a task item (like the robot's start) in the task, and anything else in the layout."""
+
+    def edit(document: Document, params: dict) -> tuple[Document, dict]:
+        if params["id"] not in TASK_ITEM_IDS:
+            return replace(document, layout=change_layout(document.layout, params)), {}
+        if document.task is None:
+            raise ValueError("Open a task file to edit the robot's start")
+
+        return replace(document, task=change_task(document.task, params)), {}
+
+    return edit
+
+
+def edit_add_wall(document: Document, params: dict) -> tuple[Document, dict]:
     """Add a wall; the end node is returned so the editor can keep drawing from it."""
 
-    layout, end_node = add_wall(layout, tuple(params["start"]), tuple(params["end"]), params["snap_radius"])
+    layout, end_node = add_wall(document.layout, tuple(params["start"]), tuple(params["end"]), params["snap_radius"])
 
-    return layout, {"end_node": end_node}
-
-
-def edit_move_node(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Move a node to a point."""
-
-    return move_node(layout, params["node"], *params["point"], params["snap_radius"]), {}
-
-
-def edit_move_wall(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Shift a wall by a distance."""
-
-    return move_wall(layout, params["wall"], *params["delta"]), {}
-
-
-def edit_add_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Put a door or window in the wall at a point."""
-
-    return add_opening(layout, params["type"], *params["point"], params["snap_radius"]), {}
-
-
-def edit_move_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Slide a door or window along its wall."""
-
-    return move_opening(layout, params["id"], params["offset"]), {}
-
-
-def edit_resize_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Set where a door or window starts and ends along its wall."""
-
-    return resize_opening(layout, params["id"], params["near"], params["far"]), {}
-
-
-def edit_move_item(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Shift a piece of furniture or the robot's start spot by a distance."""
-
-    return move_item(layout, params["id"], *params["delta"]), {}
-
-
-def edit_rotate_item(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Turn a piece of furniture or the robot's start spot to an angle."""
-
-    return rotate_item(layout, params["id"], params["rotation"]), {}
-
-
-def edit_set_properties(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Change some fields of one item."""
-
-    return set_properties(layout, params["id"], params["values"]), {}
-
-
-def edit_delete(layout: Layout, params: dict) -> tuple[Layout, dict]:
-    """Delete any item by its id."""
-
-    return delete_item(layout, params["id"]), {}
+    return replace(document, layout=layout), {"end_node": end_node}
 
 
 EDITS: dict[str, Edit] = {
     "add_wall": edit_add_wall,
-    "move_node": edit_move_node,
-    "move_wall": edit_move_wall,
-    "add_opening": edit_add_opening,
-    "move_opening": edit_move_opening,
-    "resize_opening": edit_resize_opening,
-    "move_item": edit_move_item,
-    "rotate_item": edit_rotate_item,
-    "set_properties": edit_set_properties,
-    "delete": edit_delete,
+    "move_node": layout_edit(lambda layout, p: move_node(layout, p["node"], *p["point"], p["snap_radius"])),
+    "move_wall": layout_edit(lambda layout, p: move_wall(layout, p["wall"], *p["delta"])),
+    "add_opening": layout_edit(lambda layout, p: add_opening(layout, p["type"], *p["point"], p["snap_radius"])),
+    "move_opening": layout_edit(lambda layout, p: move_opening(layout, p["id"], p["offset"])),
+    "resize_opening": layout_edit(lambda layout, p: resize_opening(layout, p["id"], p["near"], p["far"])),
+    "move_item": item_edit(
+        lambda layout, p: move_item(layout, p["id"], *p["delta"]),
+        lambda task, p: move_task_item(task, p["id"], *p["delta"]),
+    ),
+    "rotate_item": item_edit(
+        lambda layout, p: rotate_item(layout, p["id"], p["rotation"]),
+        lambda task, p: rotate_task_item(task, p["id"], p["rotation"]),
+    ),
+    "set_properties": item_edit(
+        lambda layout, p: set_properties(layout, p["id"], p["values"]),
+        lambda task, p: set_task_properties(task, p["id"], p["values"]),
+    ),
+    "delete": layout_edit(lambda layout, p: delete_item(layout, p["id"])),
 }
 
 
 class EditorServer(HTTPServer):
     """The HTTP server, holding what every request needs."""
 
-    def __init__(self, port: int, session: LayoutSession, web_root: Path, studio_url: str) -> None:
+    def __init__(self, port: int, session: EditorSession, web_root: Path, studio_url: str) -> None:
         super().__init__(("localhost", port), EditorRequestHandler)
         self.session = session
         self.web_root = web_root.resolve()
@@ -142,17 +120,17 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": f"Unknown action {name}"})
 
     def apply_edit(self, edit: Edit) -> None:
-        """Run an edit on the current layout and commit it.
+        """Run an edit on the current document and commit it.
 
-        A refused edit leaves the layout unchanged and sends the reason back.
+        A refused edit leaves everything unchanged and sends the reason back.
         """
 
         length = int(self.headers.get("Content-Length", 0))
         params = json.loads(self.rfile.read(length) or b"{}")
 
         try:
-            layout, result = edit(self.server.session.layout, params)
-            self.server.session.commit(layout)
+            document, result = edit(self.server.session.document, params)
+            self.server.session.commit(document)
         except (ValueError, KeyError, TypeError) as error:
             self.send_json(400, {**self.session_state(), "error": str(error)})
             return
@@ -160,11 +138,20 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, {**self.session_state(), "result": result})
 
     def session_state(self) -> dict:
-        """Return the current layout and whether undo and redo are possible."""
+        """Return the current layout and task, and whether undo and redo are possible.
+
+        The task is None when only a layout is open.
+        """
 
         session = self.server.session
+        task = task_to_dict(session.task, session.task_path) if session.task else None
 
-        return {"layout": layout_to_dict(session.layout), "can_undo": session.can_undo, "can_redo": session.can_redo}
+        return {
+            "layout": layout_to_dict(session.layout),
+            "task": task,
+            "can_undo": session.can_undo,
+            "can_redo": session.can_redo,
+        }
 
     def send_web_file(self) -> None:
         """Send a file from the web folder; the root address is the layout editor page."""

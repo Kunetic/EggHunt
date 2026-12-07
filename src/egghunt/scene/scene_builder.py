@@ -1,8 +1,11 @@
-"""Builds a MuJoCo scene from a layout.
+"""Builds a MuJoCo scene from a layout: the empty apartment, without robot or eggs.
 
-It takes a layout (walls, doors, windows, furniture) and the robot model,
-and returns a MuJoCo model specification (MjSpec) ready to compile.
+It takes a layout (walls, doors, windows, furniture) and returns a MuJoCo model
+specification (MjSpec). The task adds the robot, the basket and the eggs to it.
 Walls with doors and windows are cut into boxes by wall_geometry.
+
+Walls and corner posts are in geom group 1, so viewers can hide them
+(in MuJoCo's viewer, press 1) to look into the rooms.
 """
 
 import math
@@ -10,56 +13,38 @@ from collections import Counter
 
 import mujoco
 
-from egghunt.layout.layout_file import Furniture, Layout, RobotStart
+from egghunt.layout.layout_file import Furniture, Layout
 from egghunt.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
 TABLE_TOP_THICKNESS = 0.04
 TABLE_LEG_WIDTH = 0.05
-ROBOT_PREFIX = "stretch/"
+WALL_GROUP = 1
 
 WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
 WOOD_COLOR = [0.55, 0.38, 0.22, 1.0]
 
 
-def build_scene(layout: Layout, robot_spec: mujoco.MjSpec) -> mujoco.MjSpec:
-    """Turn a layout into a MuJoCo scene with the robot standing in it."""
+def build_scene(layout: Layout) -> mujoco.MjSpec:
+    """Turn a layout into a MuJoCo scene of the empty apartment."""
 
     scene = mujoco.MjSpec()
     scene.modelname = "egghunt"
 
-    copy_physics_options(robot_spec, scene)
     add_floor_and_light(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
     add_furniture(scene, layout.furniture)
-    attach_robot(scene, robot_spec, layout.robot_start)
 
     return scene
-
-
-def copy_physics_options(robot_spec: mujoco.MjSpec, scene: mujoco.MjSpec) -> None:
-    """Give the scene the robot's physics settings.
-
-    Attaching a robot keeps the scene's own settings, so without this the robot
-    would lose the solver settings its model was tuned with.
-    """
-
-    robot_options, scene_options = robot_spec.option, scene.option
-    scene_options.integrator = robot_options.integrator
-    scene_options.cone = robot_options.cone
-    scene_options.impratio = robot_options.impratio
-    scene_options.noslip_iterations = robot_options.noslip_iterations
-    scene_options.enableflags = robot_options.enableflags
-    scene_options.disableflags = robot_options.disableflags
 
 
 def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
     """Add a checkered floor under the whole layout and a light shining down on it."""
 
-    # Find the middle and size of the area the walls and the robot cover.
-    xs = [node.x for node in layout.nodes.values()] + [layout.robot_start.x]
-    ys = [node.y for node in layout.nodes.values()] + [layout.robot_start.y]
+    # Find the middle and size of the area the walls cover.
+    xs = [node.x for node in layout.nodes.values()]
+    ys = [node.y for node in layout.nodes.values()]
     center_x, center_y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     half_x = (max(xs) - min(xs)) / 2 + FLOOR_MARGIN
     half_y = (max(ys) - min(ys)) / 2 + FLOOR_MARGIN
@@ -101,7 +86,7 @@ def add_walls(scene: mujoco.MjSpec, layout: Layout) -> None:
 
         boxes = calculate_wall_boxes((start.x, start.y), (end.x, end.y), wall.thickness, wall.height, gaps)
         for index, box in enumerate(boxes):
-            add_box(scene.worldbody, f"{wall.id}_{index}", box, WALL_COLOR)
+            add_box(scene.worldbody, f"{wall.id}_{index}", box, WALL_COLOR, WALL_GROUP)
 
 
 def add_corner_posts(scene: mujoco.MjSpec, layout: Layout) -> None:
@@ -125,7 +110,7 @@ def add_corner_posts(scene: mujoco.MjSpec, layout: Layout) -> None:
 
         node = layout.nodes[node_id]
         post = Box(center=(node.x, node.y, height / 2), half_size=(half_width, half_width, height / 2), yaw=0.0)
-        add_box(scene.worldbody, f"post_{node_id}", post, WALL_COLOR)
+        add_box(scene.worldbody, f"post_{node_id}", post, WALL_COLOR, WALL_GROUP)
 
 
 def add_furniture(scene: mujoco.MjSpec, furniture: list[Furniture]) -> None:
@@ -164,18 +149,8 @@ def add_table_parts(body: mujoco.MjsBody, name: str, width: float, depth: float,
         add_box(body, f"{name}_leg_{index}", leg, WOOD_COLOR)
 
 
-def attach_robot(scene: mujoco.MjSpec, robot_spec: mujoco.MjSpec, start: RobotStart) -> None:
-    """Place the robot in the scene at its start position.
-
-    All robot names get the prefix "stretch/", for example "stretch/lift".
-    """
-
-    frame = scene.worldbody.add_frame(pos=[start.x, start.y, 0], quat=yaw_to_quat(math.radians(start.rotation)))
-    frame.attach_body(robot_spec.body("base_link"), ROBOT_PREFIX, "")
-
-
-def add_box(body: mujoco.MjsBody, name: str, box: Box, color: list[float]) -> None:
-    """Add a box shape to a body."""
+def add_box(body: mujoco.MjsBody, name: str, box: Box, color: list[float], group: int = 0) -> None:
+    """Add a box shape to a body, in a geom group that viewers can show or hide."""
 
     body.add_geom(
         name=name,
@@ -184,6 +159,7 @@ def add_box(body: mujoco.MjsBody, name: str, box: Box, color: list[float]) -> No
         quat=yaw_to_quat(box.yaw),
         size=list(box.half_size),
         rgba=color,
+        group=group,
     )
 
 

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "layout": "test_room.json",
+  "robot_start": {
+    "x": 1.5,
+    "y": 1.5,
+    "rotation": 90
+  },
+  "basket": {
+    "x": 3.3,
+    "y": 0.8,
+    "rotation": 0
+  },
+  "eggs": [
+    {
+      "id": "egg1",
+      "table": "table1"
+    }
+  ]
+}

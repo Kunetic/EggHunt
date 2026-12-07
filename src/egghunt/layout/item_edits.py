@@ -1,4 +1,4 @@
-"""Edits the things in a layout other than walls: doors, windows, furniture and the robot's start.
+"""Edits the things in a layout other than walls: doors, windows and furniture.
 
 It also offers one delete that works for anything with an id, so the editor
 doesn't need to know what kind of item is selected.
@@ -7,9 +7,9 @@ Every function returns a new layout; the old one is left unchanged.
 
 from collections.abc import Callable
 from dataclasses import replace
+from typing import TypeVar
 
-from egghunt.layout.layout_file import Layout, Opening
-from egghunt.layout.property_edits import ROBOT_ID
+from egghunt.layout.layout_file import Furniture, Layout, Opening
 from egghunt.layout.snapping import GRID_SIZE, find_nearest_wall
 from egghunt.layout.wall_edits import delete_node, delete_wall, find_wall
 
@@ -19,6 +19,9 @@ OPENING_DEFAULTS = {
     "window": {"width": 1.2, "height": 1.0, "sill": 0.9},
 }
 MIN_OPENING_WIDTH = 0.3
+
+# Anything with an x, y position and a rotation, like furniture or the robot's start spot.
+Placed = TypeVar("Placed")
 
 # Turned items snap to multiples of this many degrees when they're within the tolerance.
 ANGLE_STEP = 45
@@ -84,21 +87,27 @@ def resize_opening(layout: Layout, opening_id: str, near: float, far: float) -> 
 
 
 def move_item(layout: Layout, item_id: str, delta_x: float, delta_y: float) -> Layout:
-    """Shift a piece of furniture or the robot's start spot, keeping its rotation.
+    """Shift a piece of furniture, keeping its rotation."""
 
-    The shift is rounded to whole grid steps, like moving a wall.
-    """
-
-    delta_x, delta_y = round(delta_x / GRID_SIZE) * GRID_SIZE, round(delta_y / GRID_SIZE) * GRID_SIZE
-
-    def shifted(item):
-        return replace(item, x=round(item.x + delta_x, 6), y=round(item.y + delta_y, 6))
-
-    return change_item(layout, item_id, shifted)
+    return change_furniture(layout, item_id, lambda piece: shifted(piece, delta_x, delta_y))
 
 
 def rotate_item(layout: Layout, item_id: str, rotation: float) -> Layout:
-    """Turn a piece of furniture or the robot's start spot to an angle in degrees.
+    """Turn a piece of furniture to an angle in degrees."""
+
+    return change_furniture(layout, item_id, lambda piece: turned(piece, rotation))
+
+
+def shifted(item: Placed, delta_x: float, delta_y: float) -> Placed:
+    """Return an item with an x, y position shifted by whole grid steps, like moving a wall."""
+
+    delta_x, delta_y = round(delta_x / GRID_SIZE) * GRID_SIZE, round(delta_y / GRID_SIZE) * GRID_SIZE
+
+    return replace(item, x=round(item.x + delta_x, 6), y=round(item.y + delta_y, 6))
+
+
+def turned(item: Placed, rotation: float) -> Placed:
+    """Return an item turned to an angle in degrees.
 
     Like drawing walls, the angle snaps to a multiple of 45 degrees when it's close to one;
     otherwise it's rounded to whole degrees. The result is kept between 0 and 360.
@@ -107,14 +116,11 @@ def rotate_item(layout: Layout, item_id: str, rotation: float) -> Layout:
     nearest = round(rotation / ANGLE_STEP) * ANGLE_STEP
     rotation = nearest if abs(rotation - nearest) <= ANGLE_TOLERANCE else round(rotation)
 
-    return change_item(layout, item_id, lambda item: replace(item, rotation=rotation % 360))
+    return replace(item, rotation=rotation % 360)
 
 
-def change_item(layout: Layout, item_id: str, change: Callable) -> Layout:
-    """Return a layout where a piece of furniture or the robot's start spot is swapped for its changed version."""
-
-    if item_id == ROBOT_ID:
-        return replace(layout, robot_start=change(layout.robot_start))
+def change_furniture(layout: Layout, item_id: str, change: Callable[[Furniture], Furniture]) -> Layout:
+    """Return a layout where a piece of furniture is swapped for its changed version."""
 
     if not any(piece.id == item_id for piece in layout.furniture):
         raise ValueError(f"Unknown furniture {item_id}")

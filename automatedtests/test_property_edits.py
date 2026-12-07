@@ -43,12 +43,6 @@ def test_furniture_size_and_rotation_change(layout) -> None:
     assert table.rotation == 45
 
 
-def test_robot_start_changes(layout) -> None:
-    new = set_properties(layout, "robot", {"x": 2.0, "rotation": 0})
-
-    assert (new.robot_start.x, new.robot_start.y, new.robot_start.rotation) == (2.0, 1.5, 0.0)
-
-
 def test_unknown_field_is_refused(layout) -> None:
     with pytest.raises(ValueError, match="has no field"):
         set_properties(layout, "w1", {"color": 1})

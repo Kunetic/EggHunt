@@ -1,10 +1,12 @@
 """Starts the layout editor with a live 3D view of the layout.
 
-Usage: uv run python scripts/run_layout_editor.py data/layouts/test_room.json
+Usage: uv run python scripts/run_layout_editor.py data/tasks/test_task.json
 Then open http://localhost:8000 in a browser.
 
+Open a task file to edit its layout together with the robot's start spot,
+or a layout file to edit only the apartment.
 The editor page shows a top view to edit on the left and MuJoCo Studio's 3D view on the right.
-Every edit is saved to the layout file right away, and Studio rebuilds the scene from it.
+Every edit is saved right away, and Studio rebuilds the scene from the saved files.
 """
 
 import argparse
@@ -15,7 +17,7 @@ from mujoco.studio import app as studio_app
 from mujoco.studio import launch_passive, viewer_protocol
 
 from egghunt.editor.editor_server import EditorServer
-from egghunt.editor.layout_session import LayoutSession
+from egghunt.editor.editor_session import EditorSession
 from egghunt.editor.port_check import require_free_ports
 from egghunt.scene.layout_studio_plugin import LayoutScenePlugin
 
@@ -26,24 +28,24 @@ def main() -> None:
     """Start the editor server in the background and Studio in front."""
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("layout", type=Path, help="Path to a layout JSON file.")
+    parser.add_argument("file", type=Path, help="Path to a task or layout JSON file.")
     parser.add_argument("--port", type=int, default=8000, help="Port for the editor page.")
     parser.add_argument("--studio-port", type=int, default=8080, help="Port for Studio's 3D view.")
     args = parser.parse_args()
-    layout_path = args.layout.resolve()
+    path = args.file.resolve()
     require_free_ports([args.port, args.studio_port])
 
     # The editor server answers the editor page from a background thread.
     studio_url = f"http://localhost:{args.studio_port}/"
-    server = EditorServer(args.port, LayoutSession(layout_path), WEB_ROOT, studio_url)
+    server = EditorServer(args.port, EditorSession(path), WEB_ROOT, studio_url)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Layout editor running at http://localhost:{args.port}/")
 
-    # Studio shows the layout in 3D and rebuilds it whenever the editor saves.
+    # Studio shows the scene in 3D and rebuilds it whenever the editor saves.
     config = viewer_protocol.ViewerConfig(
-        title=f"EggHunt: {layout_path.name}", gfx="web", http_port=args.studio_port, private=True, hot_reload="model"
+        title=f"EggHunt: {path.name}", gfx="web", http_port=args.studio_port, private=True, hot_reload="model"
     )
-    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, LayoutScenePlugin(layout_path)]
+    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, LayoutScenePlugin(path)]
     launch_passive.run(config, plugins=plugins)
 
 
