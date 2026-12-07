@@ -13,6 +13,9 @@ def find_busy_ports(ports: list[int]) -> list[int]:
     busy = []
     for port in ports:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            # Connections closed in the last minute linger on the port for a while.
+            # They don't stop a new server from starting, so the check ignores them too.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 probe.bind(("localhost", port))
             except OSError:

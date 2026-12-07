@@ -24,3 +24,19 @@ def test_free_port_is_not_reported() -> None:
         port = probe.getsockname()[1]
 
     assert find_busy_ports([port]) == []
+
+
+def test_port_with_recently_closed_connections_is_free() -> None:
+    # A server that closes a connection leaves it lingering on its port for a while.
+    # The server allows reusing its port, like Python's HTTP server does.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(("localhost", 0))
+        server.listen()
+        port = server.getsockname()[1]
+        with socket.create_connection(("localhost", port)) as client:
+            connection, _ = server.accept()
+            connection.close()
+            client.recv(1)
+
+    assert find_busy_ports([port]) == []
