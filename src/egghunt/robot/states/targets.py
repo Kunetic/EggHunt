@@ -16,6 +16,12 @@ NumberFn = Callable[[HuntMemory, WorldState], float]
 STANCE_EXTENSION = 0.25  # How far we plan to extend the arm, which sets where the robot parks.
 
 
+def glide(target: float, goal: float, step: float) -> float:
+    """Move a target toward its goal by at most one step, so a joint moves at a steady speed."""
+
+    return target + max(-step, min(step, goal - target))
+
+
 def egg_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
     """The position of the egg being fetched."""
 

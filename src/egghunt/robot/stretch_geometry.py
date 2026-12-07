@@ -9,6 +9,7 @@ ARM_FORWARD_OFFSET = -0.022  # Meters along the robot's forward direction from t
 GRASP_ABOVE_LIFT = 0.105  # Meters from the lift's target to the grasp point's height; the lift sags a little.
 ARM_MAX = 0.52  # The arm's longest extension.
 ARM_SPEED = 0.15  # Meters per second the arm is moved at; its motor alone would go about 0.7.
+LIFT_SPEED = 0.2  # Meters per second the lift is moved at; its motor alone would go 1 to 1.5.
 LIFT_MIN_FOR_STOWING = 0.3  # Below this the folded gripper rests on the base.
 STOWED_RADIUS = 0.26  # Meters from the base's center to its farthest part, with the gripper folded in.
 
@@ -23,4 +24,5 @@ WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0}
 WRIST_STOWED = {"wrist_yaw": 2.7, "wrist_pitch": 0.0}  # Folded in over the base for driving, 10 cm clear of the mast.
 GRIPPER_OPENED = {"gripper": GRIPPER_OPEN}
 GRIPPER_CLOSED_POSE = {"gripper": GRIPPER_CLOSED}
-STARTING_TARGETS = {"lift": LIFT_MIN_FOR_STOWING + 0.05, "arm": 0.0, **WRIST_STRAIGHT, **GRIPPER_OPENED}
+# Where the joints stand when the robot is placed; the hunt glides them from there.
+STARTING_TARGETS = {"lift": 0.0, "arm": 0.0, **WRIST_STRAIGHT, **GRIPPER_OPENED}

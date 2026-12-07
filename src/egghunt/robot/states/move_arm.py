@@ -6,7 +6,7 @@ slides toward the goal at ARM_SPEED, and the state then waits for the arm to set
 
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.states.stand_still import StillWatcher
-from egghunt.robot.states.targets import NumberFn
+from egghunt.robot.states.targets import NumberFn, glide
 from egghunt.robot.stretch_geometry import ARM_SPEED
 from egghunt.world.world_state import WorldState
 
@@ -34,7 +34,6 @@ class MoveArm:
 
         step = ARM_SPEED * (world.time - self.last_time)
         self.last_time = world.time
-        target = memory.targets["arm"]
-        memory.targets["arm"] = target + max(-step, min(step, self.goal - target))
+        memory.targets["arm"] = glide(memory.targets["arm"], self.goal, step)
 
         return "done" if self.watcher.has_arrived(world.robot.arm, self.goal) else None
