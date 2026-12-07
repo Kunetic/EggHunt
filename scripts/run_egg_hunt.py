@@ -2,7 +2,8 @@
 
 Usage: uv run python scripts/run_egg_hunt.py data/tasks/test_task.json
 
-The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom.
+The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom,
+and drag with the right mouse button to shift the view (it keeps following from there).
 Press 1 to hide or show the walls. Close the window or press Ctrl+C to stop.
 The simulation keeps running after the hunt until then.
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import mujoco
 import mujoco.viewer
+import numpy as np
 
 from egghunt.robot.control_loop import CONTROL_RATE, run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
@@ -51,9 +53,10 @@ def main() -> None:
     viewer = mujoco.viewer.launch_passive(model, data)
     try:
         set_up_camera(viewer)
-        run_controller(model, data, hunt, tracked, MAX_SECONDS, real_time(viewer, data))
+        redraw_and_wait = real_time(viewer, data)
+        run_controller(model, data, hunt, tracked, MAX_SECONDS, redraw_and_wait)
         report(hunt, data, task_scene)
-        keep_running(model, data, viewer)
+        keep_running(model, data, viewer, redraw_and_wait)
     except KeyboardInterrupt:
         print("Stopped.")
     finally:
@@ -82,16 +85,37 @@ def real_time(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[],
     """
 
     start = time.perf_counter() - data.time
+    follow = follow_lift(viewer, data)
 
     def redraw_and_wait() -> None:
         if not viewer.is_running():
             raise KeyboardInterrupt
-        with viewer.lock():
-            viewer.cam.lookat[:] = data.body(CAMERA_TARGET).xpos
+        follow()
         viewer.sync()
         time.sleep(max(0.0, data.time - (time.perf_counter() - start)))
 
     return redraw_and_wait
+
+
+def follow_lift(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[], None]:
+    """Return a function that aims the camera at the lift, plus however far the user has shifted the view.
+
+    Dragging with the right mouse button moves the camera's aim point. Each call adds that
+    move to the offset, so the shift stays instead of snapping back to the lift.
+    """
+
+    offset = np.zeros(3)
+    aimed_at = None
+
+    def aim() -> None:
+        nonlocal aimed_at
+        with viewer.lock():
+            if aimed_at is not None:
+                offset[:] += viewer.cam.lookat - aimed_at
+            aimed_at = data.body(CAMERA_TARGET).xpos + offset
+            viewer.cam.lookat[:] = aimed_at
+
+    return aim
 
 
 def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> None:
@@ -103,11 +127,12 @@ def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> No
     print(f"Hunt {outcome} after {data.time:.1f} s; {in_basket} of {len(task_scene.eggs)} eggs in the basket.")
 
 
-def keep_running(model: mujoco.MjModel, data: mujoco.MjData, viewer: mujoco.viewer.Handle) -> None:
+def keep_running(
+    model: mujoco.MjModel, data: mujoco.MjData, viewer: mujoco.viewer.Handle, redraw_and_wait: Callable[[], None]
+) -> None:
     """Keep simulating with the last actuator targets until the viewer is closed."""
 
     steps_per_tick = max(1, round(1 / (CONTROL_RATE * model.opt.timestep)))
-    redraw_and_wait = real_time(viewer, data)
 
     while viewer.is_running():
         mujoco.mj_step(model, data, nstep=steps_per_tick)
