@@ -4,7 +4,7 @@
 //
 // Select mode: click an item to select it. Drag nodes, walls, doors and windows to move them;
 // drag the end handles of a selected door or window to change its width. Drag empty space to pan.
-// Right-click and double-click are handled in item_menus.js.
+// Double-click an item to open its properties. The right-click menu is handled in item_menus.js.
 // Create modes (from the Create menu):
 //   Wall: click twice to draw a wall and keep clicking to draw connected walls, or drag for a single wall.
 //         Esc or right-click ends the chain.
@@ -15,12 +15,13 @@
 import { fetchConfig, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
-import { connectItemMenus, refreshProperties } from "./item_menus.js";
+import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
 import { closePopup, isPopupOpen } from "./popups.js";
 import { PlanView } from "./view.js";
 
 const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap to it.
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
+const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
 const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
@@ -43,9 +44,8 @@ function render() {
   // The select button lights up in select mode; the Create button shows the active create mode.
   const creating = state.mode !== "select";
   document.getElementById("select").classList.toggle("active", !creating);
-  const createButton = document.getElementById("create");
-  createButton.classList.toggle("active", creating);
-  createButton.textContent = creating ? `Create: ${CREATE_LABELS[state.mode]} ▾` : "Create ▾";
+  document.getElementById("create").classList.toggle("active", creating);
+  document.getElementById("create-label").textContent = creating ? `Create: ${CREATE_LABELS[state.mode]}` : "Create";
 
   document.getElementById("undo").disabled = !state.canUndo;
   document.getElementById("redo").disabled = !state.canRedo;
@@ -85,6 +85,18 @@ function itemAt(clientX, clientY) {
   return element ? { kind: element.dataset.kind, id: element.dataset.id, end: element.dataset.end } : null;
 }
 
+// Tell whether this press on an item comes quickly after a press on the same item.
+// The editor detects double-clicks itself, because redrawing on the first press
+// stops some browsers from sending their own double-click event.
+function isDoubleClick(item) {
+  const now = performance.now();
+  const last = state.lastPress;
+  const isDouble = Boolean(item) && item.id === last.id && now - last.time < DOUBLE_CLICK_MS;
+  state.lastPress = isDouble ? { id: null, time: 0 } : { id: item?.id ?? null, time: now };
+
+  return isDouble;
+}
+
 // The snap distance in meters, so snapping feels the same at every zoom level.
 function snapRadius() {
   return SNAP_PIXELS / view.scale;
@@ -120,6 +132,11 @@ function onPointerDown(event) {
 
   // Select mode: select what's under the mouse and get ready to drag it, or pan on empty space.
   const item = itemAt(event.clientX, event.clientY);
+  if (isDoubleClick(item)) {
+    openProperties(item.id, event.clientX, event.clientY);
+    return;
+  }
+
   state.selection = item?.id ?? null;
   if (item && DRAGGABLE_KINDS.includes(item.kind)) {
     state.gesture = { type: "drag", item, startScreen: screen, startWorld: world, moved: false };

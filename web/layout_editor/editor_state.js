@@ -16,6 +16,7 @@ export const state = {
   gesture: null, // What the mouse is doing right now: panning, dragging an item, or pressing in a create mode.
   preview: null, // A changed copy of the layout shown during a drag.
   propertiesFor: null, // The item shown in the properties box.
+  lastPress: { id: null, time: 0 }, // The last item pressed and when, for spotting double-clicks.
   lastError: "",
   spaceHeld: false,
 };

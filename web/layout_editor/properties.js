@@ -12,13 +12,15 @@ export function kindOf(layout, id) {
   return null;
 }
 
-// Return the title shown at the top of the properties box, like "Window window2".
+// Return the title shown at the top of the properties box, like "Window: 'window2'".
+// Doors, windows and furniture are named by their type, like "Table: 'table1'".
 export function propertiesTitle(layout, id) {
   const kind = kindOf(layout, id);
   if (kind === "robot") return "Robot start";
-  if (kind === "opening") return `${capitalize(findById(layout.openings, id).type)} ${id}`;
+  if (kind === "opening") return `${capitalize(findById(layout.openings, id).type)}: '${id}'`;
+  if (kind === "furniture") return `${capitalize(findById(layout.furniture, id).type)}: '${id}'`;
 
-  return `${capitalize(kind)} ${id}`;
+  return `${capitalize(kind)}: '${id}'`;
 }
 
 // Return the fields to show for an item: name, label, value, unit, and whether it's read-only.

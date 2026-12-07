@@ -73,8 +73,9 @@ body {
 
 /* Wide enough for the longest label, "Create: Window ▾", so the toolbar doesn't shift when the mode changes. */
 #create {
+  display: flex;
+  justify-content: space-between;
   width: 150px;
-  text-align: left;
 }
 
 #status {
@@ -146,6 +147,8 @@ kbd {
 }
 
 .properties h3 {
+  cursor: move;
+  user-select: none;
   margin: 0 0 6px;
   font-size: 13px;
   font-weight: 600;

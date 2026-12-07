@@ -38,8 +38,11 @@ export function showMenu(clientX, clientY, entries) {
 export function showProperties(clientX, clientY, title, fields, onChange) {
   const box = openPopup("properties popup");
 
+  // The title doubles as a handle for dragging the box out of the way.
   const heading = document.createElement("h3");
   heading.textContent = title;
+  heading.title = "Drag to move";
+  makeDraggable(box, heading);
   box.appendChild(heading);
 
   // One row per field: label, number box, unit.
@@ -108,6 +111,23 @@ function openPopup(className) {
   document.body.appendChild(openBox);
 
   return openBox;
+}
+
+// Let a box be moved by dragging its handle.
+function makeDraggable(box, handle) {
+  handle.addEventListener("pointerdown", (event) => {
+    const grabX = event.clientX - box.offsetLeft;
+    const grabY = event.clientY - box.offsetTop;
+    handle.setPointerCapture(event.pointerId);
+
+    // Follow the mouse until the button is released.
+    const follow = (moveEvent) => {
+      box.style.left = `${moveEvent.clientX - grabX}px`;
+      box.style.top = `${moveEvent.clientY - grabY}px`;
+    };
+    handle.addEventListener("pointermove", follow);
+    handle.addEventListener("pointerup", () => handle.removeEventListener("pointermove", follow), { once: true });
+  });
 }
 
 // Put a box at a screen position, moved inward when it would stick out of the window.

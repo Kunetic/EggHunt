@@ -1,6 +1,7 @@
 // The right-click menu and the properties box for items in the top view.
 // Right-clicking an item selects it and offers Properties and Delete.
-// Right-clicking empty space offers the create modes. Double-clicking an item opens its properties.
+// Right-clicking empty space offers the create modes.
+// The editor also opens the properties box when an item is double-clicked.
 // These only work in select mode.
 
 import { runAction, state } from "./editor_state.js";
@@ -14,12 +15,6 @@ export function connectItemMenus(svg, { itemAt, setMode, deleteSelection, render
     event.preventDefault();
     if (state.mode === "select") {
       showItemMenu(event, itemAt, setMode, deleteSelection, render);
-    }
-  });
-
-  svg.addEventListener("dblclick", (event) => {
-    if (state.mode === "select" && state.selection) {
-      openProperties(state.selection, event.clientX, event.clientY);
     }
   });
 }
@@ -51,7 +46,7 @@ function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
 
 // Open the properties box for an item at a screen position.
 // Each changed field is sent right away; a refused value is marked with the reason.
-function openProperties(id, clientX, clientY) {
+export function openProperties(id, clientX, clientY) {
   state.propertiesFor = id;
   const title = propertiesTitle(state.layout, id);
 
