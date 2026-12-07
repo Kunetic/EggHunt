@@ -8,6 +8,8 @@ and the controllers won't need to change.
 
 from dataclasses import dataclass
 
+from egghunt.world.floor_map import FloorMap
+
 
 @dataclass(frozen=True)
 class RobotState:
@@ -38,6 +40,7 @@ class WorldState:
     time: float  # Seconds since the start.
     robot: RobotState
     objects: list[ObjectState]
+    floor_map: FloorMap | None = None  # Where the robot can drive; None when no map is known.
 
     def find(self, object_id: str) -> ObjectState:
         """Return the object with this id, or raise when it isn't known."""

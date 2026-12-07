@@ -8,19 +8,23 @@ import math
 
 import mujoco
 
-from egghunt.scene.scene_builder import ROBOT_PREFIX
+from egghunt.robot.stretch_model import ROBOT_PREFIX
+from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import ObjectState, RobotState, WorldState
 
 
-def read_world_state(model: mujoco.MjModel, data: mujoco.MjData, tracked: dict[str, str]) -> WorldState:
+def read_world_state(
+    model: mujoco.MjModel, data: mujoco.MjData, tracked: dict[str, str], floor_map: FloorMap | None = None
+) -> WorldState:
     """Read the robot and the tracked objects from the simulation.
 
     tracked maps each object's body name to its kind, for example {"egg1": "egg"}.
+    The floor map doesn't change, so it's built once (see floor_map.py) and passed in.
     """
 
     objects = [ObjectState(name, kind, tuple(data.body(name).xpos)) for name, kind in tracked.items()]
 
-    return WorldState(time=data.time, robot=read_robot_state(data), objects=objects)
+    return WorldState(time=data.time, robot=read_robot_state(data), objects=objects, floor_map=floor_map)
 
 
 def read_robot_state(data: mujoco.MjData) -> RobotState:
