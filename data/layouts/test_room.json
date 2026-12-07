@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id": "n1", "x": 0.0, "y": 0.0},
+    {"id": "n2", "x": 4.0, "y": 0.0},
+    {"id": "n3", "x": 4.0, "y": 5.0},
+    {"id": "n4", "x": 0.0, "y": 5.0}
+  ],
+  "walls": [
+    {"id": "w1", "start": "n1", "end": "n2", "thickness": 0.1, "height": 2.5},
+    {"id": "w2", "start": "n2", "end": "n3", "thickness": 0.1, "height": 2.5},
+    {"id": "w3", "start": "n3", "end": "n4", "thickness": 0.1, "height": 2.5},
+    {"id": "w4", "start": "n4", "end": "n1", "thickness": 0.1, "height": 2.5}
+  ],
+  "openings": [
+    {"id": "door1", "type": "door", "wall": "w1", "offset": 0.5, "width": 0.9, "height": 2.1, "sill": 0.0},
+    {"id": "window1", "type": "window", "wall": "w2", "offset": 1.5, "width": 1.2, "height": 1.0, "sill": 0.9}
+  ],
+  "furniture": [
+    {"id": "table1", "type": "table", "x": 2.0, "y": 3.5, "rotation": 0, "size": [1.2, 0.8, 0.75]}
+  ],
+  "robot_start": {"x": 1.5, "y": 1.5, "rotation": 90}
+}
