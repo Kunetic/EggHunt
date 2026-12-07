@@ -26,7 +26,8 @@ body {
   border-bottom: 1px solid #111;
 }
 
-#toolbar button {
+#toolbar > button,
+.menu-anchor > button {
   padding: 4px 12px;
   border: 1px solid #555;
   border-radius: 4px;
@@ -70,6 +71,22 @@ body {
   position: relative;
 }
 
+/* Wide enough for the longest label, "Create: Window ▾", so the toolbar doesn't shift when the mode changes. */
+#create {
+  width: 150px;
+  text-align: left;
+}
+
+#status {
+  margin-left: auto;
+}
+
+#status.error {
+  color: #ff7b72;
+}
+
+/* Menus: the Create menu and the right-click menu */
+
 .menu {
   position: absolute;
   top: calc(100% + 4px);
@@ -89,15 +106,21 @@ body {
   display: none;
 }
 
-#toolbar .menu button {
+.menu button {
   display: flex;
   justify-content: space-between;
+  gap: 16px;
+  padding: 4px 10px;
   border: none;
+  border-radius: 3px;
   background: none;
+  color: #ddd;
+  font: inherit;
   text-align: left;
+  cursor: pointer;
 }
 
-#toolbar .menu button:hover {
+.menu button:hover {
   background: #4a6fa5;
 }
 
@@ -106,12 +129,56 @@ kbd {
   font-family: inherit;
 }
 
-#status {
-  margin-left: auto;
+/* Floating boxes opened at the mouse: the right-click menu and the properties box. */
+
+.popup {
+  position: fixed;
+  top: auto;
+  z-index: 20;
 }
 
-#status.error {
+.properties {
+  padding: 8px 10px;
+  background: #2b2d31;
+  border: 1px solid #555;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.properties h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #bbb;
+}
+
+.properties td {
+  padding: 2px 4px;
+}
+
+.properties input {
+  width: 70px;
+  padding: 2px 4px;
+  border: 1px solid #555;
+  border-radius: 3px;
+  background: #1e1f22;
+  color: #ddd;
+  font: inherit;
+}
+
+.properties input[readonly] {
+  border-color: transparent;
+  color: #999;
+}
+
+.properties input.invalid {
+  border-color: #ff7b72;
+}
+
+.properties .message {
+  max-width: 220px;
   color: #ff7b72;
+  font-size: 12px;
 }
 
 /* Main area: top view and 3D view */
@@ -154,9 +221,10 @@ main {
   stroke-width: 1;
 }
 
+/* Walls end at their nodes; the square nodes fill the corners. */
 .wall {
   stroke: #555a63;
-  stroke-linecap: square;
+  stroke-linecap: butt;
   cursor: pointer;
 }
 
@@ -167,14 +235,23 @@ main {
 
 .door {
   stroke: #c98b4a;
+  cursor: pointer;
 }
 
 .window {
   stroke: #6cb6e8;
+  cursor: pointer;
 }
 
 .opening.selected {
   stroke: #2f6fde;
+  cursor: move;
+}
+
+.opening-handle {
+  fill: #fff;
+  stroke: #2f6fde;
+  stroke-width: 2;
 }
 
 .furniture {
@@ -192,13 +269,27 @@ main {
   fill: #e8b04a;
   stroke: #7a5a1a;
   stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.robot.selected {
+  stroke: #2f6fde;
+  stroke-width: 3;
+}
+
+.robot-heading {
+  stroke: #7a5a1a;
+  stroke-width: 2;
+  pointer-events: none;
 }
 
 .node {
-  fill: #fff;
-  stroke: #555a63;
-  stroke-width: 1.5;
+  fill: #8d929b;
   cursor: move;
+}
+
+.node:hover {
+  fill: #b5bac2;
 }
 
 .node.selected {

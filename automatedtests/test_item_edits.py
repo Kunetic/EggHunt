@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.layout.item_edits import add_opening, delete_item
+from egghunt.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
 from egghunt.layout.layout_file import check_layout, load_layout
 
-TEST_ROOM = Path(__file__).parent.parent / "data" / "layouts" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 RADIUS = 0.15
 
 
@@ -52,3 +52,32 @@ def test_deleting_a_door_keeps_its_wall(layout) -> None:
 
     assert [opening.id for opening in new.openings] == ["window1"]
     assert len(new.walls) == 4
+
+
+def test_moving_a_door_keeps_its_width_and_stays_inside_the_wall(layout) -> None:
+    new = move_opening(layout, "door1", 1.23)
+    door = new.openings[0]
+    assert (door.offset, door.width) == pytest.approx((1.2, 0.9))
+
+    # Pushed past the wall's end, it stops at the end.
+    new = move_opening(layout, "door1", 10.0)
+    assert new.openings[0].offset == pytest.approx(4.0 - 0.9)
+
+
+def test_resizing_a_door_sets_both_ends_on_the_grid(layout) -> None:
+    new = resize_opening(layout, "door1", 0.48, 1.62)
+    door = new.openings[0]
+
+    assert (door.offset, door.width) == pytest.approx((0.5, 1.1))
+    check_layout(new)
+
+
+def test_resizing_works_with_ends_swapped(layout) -> None:
+    new = resize_opening(layout, "door1", 1.6, 0.5)
+
+    assert (new.openings[0].offset, new.openings[0].width) == pytest.approx((0.5, 1.1))
+
+
+def test_resizing_below_the_minimum_width_is_refused(layout) -> None:
+    with pytest.raises(ValueError, match="at least"):
+        resize_opening(layout, "door1", 0.5, 0.6)

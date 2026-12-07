@@ -7,7 +7,7 @@ import pytest
 from egghunt.layout.layout_file import load_layout
 from egghunt.layout.snapping import snap_angle, snap_point
 
-TEST_ROOM = Path(__file__).parent.parent / "data" / "layouts" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 RADIUS = 0.15
 
 

@@ -9,7 +9,7 @@ from egghunt.layout.layout_file import load_layout
 from egghunt.robot.stretch_model import find_stretch_xml
 from egghunt.scene.scene_builder import build_scene
 
-TEST_ROOM = Path(__file__).parent.parent / "data" / "layouts" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 
 
 @pytest.fixture(scope="module")

@@ -1,0 +1,79 @@
+// The right-click menu and the properties box for items in the top view.
+// Right-clicking an item selects it and offers Properties and Delete.
+// Right-clicking empty space offers the create modes. Double-clicking an item opens its properties.
+// These only work in select mode.
+
+import { runAction, state } from "./editor_state.js";
+import { clearInvalid, closePopup, isPopupOpen, markInvalid, showMenu, showProperties, updateProperties } from "./popups.js";
+import { kindOf, propertiesTitle, propertyFields } from "./properties.js";
+
+// Connect the menus to the editor. The editor passes in how to find the item under the mouse,
+// how to switch modes, how to delete the selection and how to redraw.
+export function connectItemMenus(svg, { itemAt, setMode, deleteSelection, render }) {
+  svg.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    if (state.mode === "select") {
+      showItemMenu(event, itemAt, setMode, deleteSelection, render);
+    }
+  });
+
+  svg.addEventListener("dblclick", (event) => {
+    if (state.mode === "select" && state.selection) {
+      openProperties(state.selection, event.clientX, event.clientY);
+    }
+  });
+}
+
+// Show the right menu for what's under the mouse.
+function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
+  const item = itemAt(event.clientX, event.clientY);
+  const [x, y] = [event.clientX, event.clientY];
+
+  if (!item) {
+    showMenu(x, y, [
+      { label: "Wall", shortcut: "W", action: () => setMode("wall") },
+      { label: "Window", shortcut: "N", action: () => setMode("window") },
+      { label: "Door", shortcut: "D", action: () => setMode("door") },
+    ]);
+    return;
+  }
+
+  state.selection = item.id;
+  render();
+
+  // The robot's start spot can't be deleted.
+  const entries = [{ label: "Properties", action: () => openProperties(item.id, x, y) }];
+  if (item.kind !== "robot") {
+    entries.push({ label: "Delete", shortcut: "Del", action: deleteSelection });
+  }
+  showMenu(x, y, entries);
+}
+
+// Open the properties box for an item at a screen position.
+// Each changed field is sent right away; a refused value is marked with the reason.
+function openProperties(id, clientX, clientY) {
+  state.propertiesFor = id;
+  const title = propertiesTitle(state.layout, id);
+
+  showProperties(clientX, clientY, title, propertyFields(state.layout, id), async (name, text, input) => {
+    const result = await runAction("set_properties", { id, values: { [name]: text } });
+    if (result === null) {
+      markInvalid(input, state.lastError);
+    } else {
+      clearInvalid();
+    }
+  });
+}
+
+// Show the latest values in the properties box, or close it when its item is gone.
+export function refreshProperties() {
+  if (!isPopupOpen() || !state.propertiesFor) {
+    return;
+  }
+
+  if (kindOf(state.layout, state.propertiesFor)) {
+    updateProperties(propertyFields(state.layout, state.propertiesFor));
+  } else {
+    closePopup();
+  }
+}

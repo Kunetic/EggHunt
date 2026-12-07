@@ -13,7 +13,7 @@ from egghunt.editor.editor_server import EditorServer
 from egghunt.editor.layout_session import LayoutSession
 
 PROJECT = Path(__file__).parent.parent
-TEST_ROOM = PROJECT / "data" / "layouts" / "test_room.json"
+TEST_ROOM = PROJECT / "automatedtests" / "data" / "test_room.json"
 
 
 @pytest.fixture

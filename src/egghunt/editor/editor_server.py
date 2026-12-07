@@ -13,8 +13,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from egghunt.editor.layout_session import LayoutSession
-from egghunt.layout.item_edits import add_opening, delete_item
+from egghunt.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
 from egghunt.layout.layout_file import Layout, layout_to_dict
+from egghunt.layout.property_edits import set_properties
 from egghunt.layout.wall_edits import add_wall, move_node, move_wall
 
 # Each edit takes the current layout and the request's parameters,
@@ -48,6 +49,24 @@ def edit_add_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
     return add_opening(layout, params["type"], *params["point"], params["snap_radius"]), {}
 
 
+def edit_move_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
+    """Slide a door or window along its wall."""
+
+    return move_opening(layout, params["id"], params["offset"]), {}
+
+
+def edit_resize_opening(layout: Layout, params: dict) -> tuple[Layout, dict]:
+    """Set where a door or window starts and ends along its wall."""
+
+    return resize_opening(layout, params["id"], params["near"], params["far"]), {}
+
+
+def edit_set_properties(layout: Layout, params: dict) -> tuple[Layout, dict]:
+    """Change some fields of one item."""
+
+    return set_properties(layout, params["id"], params["values"]), {}
+
+
 def edit_delete(layout: Layout, params: dict) -> tuple[Layout, dict]:
     """Delete any item by its id."""
 
@@ -59,6 +78,9 @@ EDITS: dict[str, Edit] = {
     "move_node": edit_move_node,
     "move_wall": edit_move_wall,
     "add_opening": edit_add_opening,
+    "move_opening": edit_move_opening,
+    "resize_opening": edit_resize_opening,
+    "set_properties": edit_set_properties,
     "delete": edit_delete,
 }
 

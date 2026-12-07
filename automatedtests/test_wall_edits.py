@@ -8,7 +8,7 @@ from egghunt.layout.item_edits import delete_item
 from egghunt.layout.layout_file import check_layout, load_layout
 from egghunt.layout.wall_edits import add_wall, delete_wall, move_node, move_wall, split_wall
 
-TEST_ROOM = Path(__file__).parent.parent / "data" / "layouts" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 RADIUS = 0.15
 
 

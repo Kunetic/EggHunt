@@ -9,13 +9,14 @@ from dataclasses import replace
 
 from egghunt.layout.layout_file import Layout, Opening
 from egghunt.layout.snapping import GRID_SIZE, find_nearest_wall
-from egghunt.layout.wall_edits import delete_node, delete_wall
+from egghunt.layout.wall_edits import delete_node, delete_wall, find_wall
 
 # Sizes of new doors and windows, in meters.
 OPENING_DEFAULTS = {
     "door": {"width": 0.9, "height": 2.1, "sill": 0.0},
     "window": {"width": 1.2, "height": 1.0, "sill": 0.9},
 }
+MIN_OPENING_WIDTH = 0.3
 
 
 def add_opening(layout: Layout, opening_type: str, x: float, y: float, snap_radius: float) -> Layout:
@@ -44,6 +45,52 @@ def add_opening(layout: Layout, opening_type: str, x: float, y: float, snap_radi
     opening = Opening(id=layout.new_id(opening_type), type=opening_type, wall=wall.id, offset=round(offset, 6), **size)
 
     return replace(layout, openings=[*layout.openings, opening])
+
+
+def move_opening(layout: Layout, opening_id: str, offset: float) -> Layout:
+    """Slide a door or window along its wall, keeping its width.
+
+    The new offset is rounded to the grid and kept inside the wall.
+    """
+
+    opening = find_opening(layout, opening_id)
+    length = layout.wall_length(find_wall(layout, opening.wall))
+    offset = min(max(round(offset / GRID_SIZE) * GRID_SIZE, 0.0), length - opening.width)
+
+    return replace_opening(layout, replace(opening, offset=round(offset, 6)))
+
+
+def resize_opening(layout: Layout, opening_id: str, near: float, far: float) -> Layout:
+    """Set where a door or window starts and ends along its wall.
+
+    Both ends are rounded to the grid and kept inside the wall.
+    """
+
+    opening = find_opening(layout, opening_id)
+    length = layout.wall_length(find_wall(layout, opening.wall))
+
+    # Round both ends, keep them inside the wall, and accept them in either order.
+    near, far = sorted(min(max(round(end / GRID_SIZE) * GRID_SIZE, 0.0), length) for end in (near, far))
+    if far - near < MIN_OPENING_WIDTH:
+        raise ValueError(f"A {opening.type} must be at least {MIN_OPENING_WIDTH} m wide")
+
+    return replace_opening(layout, replace(opening, offset=round(near, 6), width=round(far - near, 6)))
+
+
+def find_opening(layout: Layout, opening_id: str) -> Opening:
+    """Return the door or window with this id, or raise when it doesn't exist."""
+
+    for opening in layout.openings:
+        if opening.id == opening_id:
+            return opening
+
+    raise ValueError(f"Unknown door or window {opening_id}")
+
+
+def replace_opening(layout: Layout, changed: Opening) -> Layout:
+    """Return a layout where one door or window is swapped for its changed version."""
+
+    return replace(layout, openings=[changed if item.id == changed.id else item for item in layout.openings])
 
 
 def delete_item(layout: Layout, item_id: str) -> Layout:

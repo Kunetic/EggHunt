@@ -2,75 +2,33 @@
 // The editor never changes the layout itself. It sends finished actions to the server
 // and draws the layout the server sends back. During a drag it only draws a preview.
 //
-// Select mode: click an item to select it, drag a node or wall to move it, drag empty space to pan.
-// Create modes (chosen from the Create menu):
+// Select mode: click an item to select it. Drag nodes, walls, doors and windows to move them;
+// drag the end handles of a selected door or window to change its width. Drag empty space to pan.
+// Right-click and double-click are handled in item_menus.js.
+// Create modes (from the Create menu):
 //   Wall: click twice to draw a wall and keep clicking to draw connected walls, or drag for a single wall.
 //         Esc or right-click ends the chain.
 //   Window and Door: click on a wall to put one there.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 
-import { fetchConfig, fetchState, sendAction } from "./api.js";
+import { fetchConfig, fetchState } from "./api.js";
+import { previewLayout } from "./drag_preview.js";
+import { applyState, onActionDone, runAction, state } from "./editor_state.js";
+import { connectItemMenus, refreshProperties } from "./item_menus.js";
+import { closePopup, isPopupOpen } from "./popups.js";
 import { PlanView } from "./view.js";
 
 const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap to it.
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall"];
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
 
 const svg = document.getElementById("plan");
 const createMenu = document.getElementById("create-menu");
 const view = new PlanView(svg);
-
-const state = {
-  layout: null,
-  canUndo: false,
-  canRedo: false,
-  mode: "select", // "select", or a create mode: "wall", "window" or "door".
-  selection: null,
-  chainStart: null, // World point where the next wall starts while drawing connected walls.
-  cursor: null, // Mouse position in world meters.
-  gesture: null, // What the mouse is doing right now: panning, dragging an item, or pressing in a create mode.
-  preview: null, // A moved copy of the layout shown during a drag.
-  spaceHeld: false,
-};
-
-// ---------- Server communication ----------
-
-// Take over the layout and undo/redo state the server sent.
-function applyState(serverState) {
-  state.layout = serverState.layout;
-  state.canUndo = serverState.can_undo;
-  state.canRedo = serverState.can_redo;
-
-  // Drop the selection when the selected item no longer exists.
-  if (state.selection && !findItem(state.selection)) {
-    state.selection = null;
-  }
-}
-
-// Send an action to the server and show the result. Returns the action's result, or null when refused.
-async function runAction(action, params = {}) {
-  try {
-    const response = await sendAction(action, params);
-    applyState(response);
-    showStatus("");
-
-    return response.result ?? {};
-  } catch (error) {
-    if (error.state) {
-      applyState(error.state);
-    }
-    showStatus(error.message, true);
-
-    return null;
-  } finally {
-    state.preview = null;
-    render();
-  }
-}
 
 // ---------- Drawing ----------
 
@@ -108,13 +66,6 @@ function previewLine() {
   return state.chainStart ? [state.chainStart, state.cursor] : null;
 }
 
-// Show a message in the toolbar; errors are shown in red.
-function showStatus(message, isError = false) {
-  const status = document.getElementById("status");
-  status.textContent = message;
-  status.classList.toggle("error", isError);
-}
-
 // ---------- Modes and selection ----------
 
 // Switch to select mode or one of the create modes.
@@ -123,34 +74,15 @@ function setMode(mode) {
   state.chainStart = null;
   state.selection = null;
   createMenu.hidden = true;
+  closePopup();
   render();
 }
 
-// Find any item in the layout by its id.
-function findItem(id) {
-  const { nodes, walls, openings, furniture } = state.layout;
+// Return the kind, id and (for door and window handles) end of the item under a screen point, or null.
+function itemAt(clientX, clientY) {
+  const element = document.elementFromPoint(clientX, clientY)?.closest("[data-kind]");
 
-  return [...nodes, ...walls, ...openings, ...furniture].find((item) => item.id === id);
-}
-
-// Return the kind and id of the item under the mouse, or null.
-function itemUnderMouse(event) {
-  const element = event.target.closest("[data-kind]");
-
-  return element ? { kind: element.dataset.kind, id: element.dataset.id } : null;
-}
-
-// Return a copy of the layout with a node or wall shifted, used as the drag preview.
-function movedLayout(item, deltaX, deltaY) {
-  const layout = state.layout;
-  const wall = layout.walls.find((candidate) => candidate.id === item.id);
-  const moving = item.kind === "node" ? [item.id] : [wall.start, wall.end];
-
-  const nodes = layout.nodes.map((node) =>
-    moving.includes(node.id) ? { ...node, x: node.x + deltaX, y: node.y + deltaY } : node,
-  );
-
-  return { ...layout, nodes };
+  return element ? { kind: element.dataset.kind, id: element.dataset.id, end: element.dataset.end } : null;
 }
 
 // The snap distance in meters, so snapping feels the same at every zoom level.
@@ -172,11 +104,10 @@ function onPointerDown(event) {
     return;
   }
 
-  if (event.button === 2) {
+  // Right button: in create modes it steps back; in select mode the right-click menu opens instead.
+  if (event.button === 2 && state.mode !== "select") {
     stepBack();
-    return;
   }
-
   if (event.button !== 0) {
     return;
   }
@@ -188,7 +119,7 @@ function onPointerDown(event) {
   }
 
   // Select mode: select what's under the mouse and get ready to drag it, or pan on empty space.
-  const item = itemUnderMouse(event);
+  const item = itemAt(event.clientX, event.clientY);
   state.selection = item?.id ?? null;
   if (item && DRAGGABLE_KINDS.includes(item.kind)) {
     state.gesture = { type: "drag", item, startScreen: screen, startWorld: world, moved: false };
@@ -212,8 +143,7 @@ function onPointerMove(event) {
   }
 
   if (gesture?.type === "drag" && gesture.moved) {
-    const [deltaX, deltaY] = [state.cursor[0] - gesture.startWorld[0], state.cursor[1] - gesture.startWorld[1]];
-    state.preview = movedLayout(gesture.item, deltaX, deltaY);
+    state.preview = previewLayout(state.layout, gesture.item, gesture.startWorld, state.cursor);
   }
 
   render();
@@ -234,13 +164,23 @@ async function onPointerUp(event) {
   }
 }
 
-// Send a dragged node or wall to its new place.
+// Send a dragged item to its new place.
 async function finishDrag(gesture, world) {
-  if (gesture.item.kind === "node") {
-    await runAction("move_node", { node: gesture.item.id, point: world, snap_radius: snapRadius() });
-  } else {
+  const { kind, id } = gesture.item;
+
+  if (kind === "node") {
+    await runAction("move_node", { node: id, point: world, snap_radius: snapRadius() });
+  } else if (kind === "wall") {
     const delta = [world[0] - gesture.startWorld[0], world[1] - gesture.startWorld[1]];
-    await runAction("move_wall", { wall: gesture.item.id, delta });
+    await runAction("move_wall", { wall: id, delta });
+  } else {
+    // Doors and windows: send where the preview put them; the server rounds to the grid.
+    const moved = state.preview.openings.find((opening) => opening.id === id);
+    if (kind === "opening") {
+      await runAction("move_opening", { id, offset: moved.offset });
+    } else {
+      await runAction("resize_opening", { id, near: moved.offset, far: moved.offset + moved.width });
+    }
   }
 }
 
@@ -288,17 +228,19 @@ function stepBack() {
 
 // ---------- Keyboard and toolbar ----------
 
-// Handle keyboard shortcuts.
+// Handle keyboard shortcuts. While typing in the properties box, only Esc is handled here.
 function onKeyDown(event) {
   const key = event.key.toLowerCase();
   const withControl = event.ctrlKey || event.metaKey;
+  const typing = event.target.tagName === "INPUT";
 
-  if (key === " ") {
+  if (key === "escape") {
+    escape();
+  } else if (typing) {
+    return;
+  } else if (key === " ") {
     state.spaceHeld = true;
     event.preventDefault();
-  } else if (key === "escape") {
-    createMenu.hidden = true;
-    stepBack();
   } else if (key === "delete" || key === "backspace") {
     deleteSelection();
   } else if (withControl && key === "z") {
@@ -312,18 +254,28 @@ function onKeyDown(event) {
   }
 }
 
+// Esc closes an open menu or box first; otherwise it steps back.
+function escape() {
+  if (isPopupOpen() || !createMenu.hidden) {
+    closePopup();
+    createMenu.hidden = true;
+  } else {
+    stepBack();
+  }
+}
+
 // Remember when Space is released, so Space+drag stops panning.
 function onKeyUp(event) {
   // Stop Space from also pressing the last clicked toolbar button.
-  if (event.key === " ") {
+  if (event.key === " " && event.target.tagName !== "INPUT") {
     state.spaceHeld = false;
     event.preventDefault();
   }
 }
 
-// Delete the selected item.
+// Delete the selected item. The robot's start spot can't be deleted.
 function deleteSelection() {
-  if (state.selection) {
+  if (state.selection && state.selection !== "robot") {
     runAction("delete", { id: state.selection });
   }
 }
@@ -349,12 +301,18 @@ async function start() {
   const config = await fetchConfig();
   document.getElementById("studio").src = config.studio_url;
 
+  // Redraw after every action, and keep an open properties box up to date.
+  onActionDone(() => {
+    render();
+    refreshProperties();
+  });
+
   // Mouse and keyboard in the top view.
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
   svg.addEventListener("pointerup", onPointerUp);
   svg.addEventListener("wheel", onWheel, { passive: false });
-  svg.addEventListener("contextmenu", (event) => event.preventDefault());
+  connectItemMenus(svg, { itemAt, setMode, deleteSelection, render });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", render);

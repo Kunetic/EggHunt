@@ -1,0 +1,134 @@
+// Small floating boxes: the right-click menu and the properties box.
+// Only one is open at a time. Clicking anywhere outside it closes it.
+// Changes in the properties box are sent right away, so closing it never loses anything.
+
+let openBox = null;
+
+// Close the open menu or properties box, if any.
+export function closePopup() {
+  openBox?.remove();
+  openBox = null;
+}
+
+// Tell whether a menu or properties box is open.
+export function isPopupOpen() {
+  return openBox !== null;
+}
+
+// Show a menu at a screen position. Each entry has a label, an optional shortcut and an action.
+export function showMenu(clientX, clientY, entries) {
+  const box = openPopup("menu popup");
+
+  for (const entry of entries) {
+    const button = document.createElement("button");
+    button.innerHTML = entry.shortcut ? `${entry.label} <kbd>${entry.shortcut}</kbd>` : entry.label;
+    button.addEventListener("click", () => {
+      closePopup();
+      entry.action();
+    });
+    box.appendChild(button);
+  }
+
+  placeOnScreen(box, clientX, clientY);
+}
+
+// Show the properties box at a screen position.
+// Each field has a name, label, value and unit; read-only fields can't be edited.
+// When a field is changed, onChange(name, text, input) is called.
+export function showProperties(clientX, clientY, title, fields, onChange) {
+  const box = openPopup("properties popup");
+
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  box.appendChild(heading);
+
+  // One row per field: label, number box, unit.
+  const table = document.createElement("table");
+  for (const field of fields) {
+    const row = table.insertRow();
+    row.insertCell().textContent = field.label;
+
+    // Read-only fields are plain text, so they don't show up/down arrows.
+    const input = document.createElement("input");
+    input.type = field.readOnly ? "text" : "number";
+    input.step = field.unit === "°" ? "5" : "0.05";
+    input.name = field.name;
+    input.readOnly = Boolean(field.readOnly);
+    input.value = formatNumber(field.value);
+    input.addEventListener("change", () => onChange(field.name, input.value, input));
+    input.addEventListener("keydown", (event) => event.key === "Enter" && input.blur());
+    row.insertCell().appendChild(input);
+
+    row.insertCell().textContent = field.unit;
+  }
+  box.appendChild(table);
+
+  // A line for the reason a value was refused.
+  const message = document.createElement("div");
+  message.className = "message";
+  box.appendChild(message);
+
+  placeOnScreen(box, clientX, clientY);
+}
+
+// Show the latest values in the properties box, leaving the field being typed in alone.
+export function updateProperties(fields) {
+  if (!openBox?.classList.contains("properties")) {
+    return;
+  }
+
+  for (const field of fields) {
+    const input = openBox.querySelector(`input[name="${field.name}"]`);
+    if (input && input !== document.activeElement) {
+      input.value = formatNumber(field.value);
+    }
+  }
+}
+
+// Mark a field as refused and show why; any other field's earlier mark is cleared.
+export function markInvalid(input, reason) {
+  openBox?.querySelectorAll("input").forEach((other) => other.classList.remove("invalid"));
+  input?.classList.add("invalid");
+  if (openBox) {
+    openBox.querySelector(".message").textContent = reason;
+  }
+}
+
+// Clear all refusal marks in the properties box.
+export function clearInvalid() {
+  openBox?.querySelectorAll("input").forEach((input) => input.classList.remove("invalid"));
+  openBox?.querySelector(".message")?.replaceChildren();
+}
+
+// Replace any open box with a new, empty one.
+function openPopup(className) {
+  closePopup();
+  openBox = document.createElement("div");
+  openBox.className = className;
+  document.body.appendChild(openBox);
+
+  return openBox;
+}
+
+// Put a box at a screen position, moved inward when it would stick out of the window.
+function placeOnScreen(box, clientX, clientY) {
+  const { width, height } = box.getBoundingClientRect();
+  box.style.left = `${Math.min(clientX, window.innerWidth - width - 8)}px`;
+  box.style.top = `${Math.min(clientY, window.innerHeight - height - 8)}px`;
+}
+
+// Show numbers with at most three decimals.
+function formatNumber(value) {
+  return String(Math.round(value * 1000) / 1000);
+}
+
+// Clicking outside the open box closes it.
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (openBox && !openBox.contains(event.target)) {
+      closePopup();
+    }
+  },
+  true,
+);

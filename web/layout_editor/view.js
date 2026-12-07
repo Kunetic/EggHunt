@@ -4,7 +4,6 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_WALL_PIXELS = 6; // Thin walls stay wide enough to click.
-const NODE_RADIUS_PIXELS = 5;
 const ROBOT_RADIUS = 0.17; // Meters; roughly Stretch's footprint.
 const MIN_SCALE = 10; // Pixels per meter.
 const MAX_SCALE = 1000;
@@ -78,8 +77,8 @@ export class PlanView {
     layout.furniture.forEach((piece) => this.drawFurniture(piece, selection));
     layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
-    this.drawRobotStart(layout.robot_start);
-    layout.nodes.forEach((node) => this.drawNode(node, selection));
+    this.drawRobotStart(layout.robot_start, selection);
+    layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), selection));
 
     if (previewLine) {
       this.drawPreviewLine(previewLine);
@@ -135,12 +134,37 @@ export class PlanView {
     const [x1, y1] = this.toScreen(start.x + directionX * near, start.y + directionY * near);
     const [x2, y2] = this.toScreen(start.x + directionX * far, start.y + directionY * far);
 
+    const wallPixels = Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS);
     this.addElement("line", {
       x1, y1, x2, y2,
-      "stroke-width": Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS) + 2,
+      "stroke-width": wallPixels + 2,
       class: classes(`opening ${opening.type}`, opening.id === selection),
       "data-kind": "opening",
       "data-id": opening.id,
+    });
+
+    // A selected opening gets a handle at each end for changing its width.
+    if (opening.id === selection) {
+      const cursor = Math.abs(directionX) >= Math.abs(directionY) ? "ew-resize" : "ns-resize";
+      this.drawOpeningHandle(opening.id, "near", x1, y1, wallPixels, cursor);
+      this.drawOpeningHandle(opening.id, "far", x2, y2, wallPixels, cursor);
+    }
+  }
+
+  // Draw one end handle of a selected door or window.
+  drawOpeningHandle(openingId, end, x, y, wallPixels, cursor) {
+    const size = wallPixels + 4;
+
+    this.addElement("rect", {
+      x: x - size / 2,
+      y: y - size / 2,
+      width: size,
+      height: size,
+      class: "opening-handle",
+      style: `cursor: ${cursor}`,
+      "data-kind": "opening-end",
+      "data-id": openingId,
+      "data-end": end,
     });
   }
 
@@ -166,22 +190,33 @@ export class PlanView {
   }
 
   // Draw the robot's start spot as a circle with a line showing which way it faces.
-  drawRobotStart(start) {
+  // The robot's start spot has the id "robot", so it can be selected like other items.
+  drawRobotStart(start, selection) {
     const angle = (start.rotation * Math.PI) / 180;
     const [centerX, centerY] = this.toScreen(start.x, start.y);
     const [tipX, tipY] = this.toScreen(start.x + Math.cos(angle) * ROBOT_RADIUS, start.y + Math.sin(angle) * ROBOT_RADIUS);
 
-    this.addElement("circle", { cx: centerX, cy: centerY, r: ROBOT_RADIUS * this.scale, class: "robot" });
-    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, stroke: "#7a5a1a", "stroke-width": 2 });
+    this.addElement("circle", {
+      cx: centerX,
+      cy: centerY,
+      r: ROBOT_RADIUS * this.scale,
+      class: classes("robot", selection === "robot"),
+      "data-kind": "robot",
+      "data-id": "robot",
+    });
+    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: "robot-heading" });
   }
 
-  // Draw a node as a small handle that can be dragged.
-  drawNode(node, selection) {
-    const [cx, cy] = this.toScreen(node.x, node.y);
+  // Draw a node as a square as wide as the thickest wall it connects, like the corner posts in 3D.
+  drawNode(node, thickness, selection) {
+    const [centerX, centerY] = this.toScreen(node.x, node.y);
+    const size = Math.max(thickness * this.scale, MIN_WALL_PIXELS);
 
-    this.addElement("circle", {
-      cx, cy,
-      r: NODE_RADIUS_PIXELS,
+    this.addElement("rect", {
+      x: centerX - size / 2,
+      y: centerY - size / 2,
+      width: size,
+      height: size,
       class: classes("node", node.id === selection),
       "data-kind": "node",
       "data-id": node.id,
@@ -206,6 +241,13 @@ export class PlanView {
 
     return element;
   }
+}
+
+// Return the thickness of the thickest wall connected to a node, in meters.
+function thickestWallAt(walls, nodeId) {
+  const thicknesses = walls.filter((wall) => wall.start === nodeId || wall.end === nodeId).map((wall) => wall.thickness);
+
+  return Math.max(0, ...thicknesses);
 }
 
 // Build a class list, adding "selected" when the item is selected.
