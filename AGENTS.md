@@ -27,3 +27,4 @@ Carefully read these additional .md files, and follow the instructions in them:
 - .agents/FORMATTING.md
 - .agents/RESPONSES.md
 - .agents/WORKFLOW.md (includes the planning workflow)
+- .agents/ROBOT-CONTROLLERS.md
