@@ -2,7 +2,7 @@
 
 Usage: uv run python scripts/run_egg_hunt.py data/tasks/test_task.json
 
-The camera follows the robot; drag with the mouse to look around it.
+The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom.
 Press 1 to hide or show the walls. Close the window or press Ctrl+C to stop.
 The simulation keeps running after the hunt until then.
 """
@@ -26,8 +26,10 @@ from egghunt.task.task_scene import TaskScene, load_task_scene
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.
 VIEWER_CLOSE_SECONDS = 5.0  # Longest wait for the viewer's window to shut down.
 
-# The follow camera: how far back, how far down it looks, and from which side, in meters and degrees.
-CAMERA_DISTANCE = 3.0
+# The follow camera: what it looks at, how far back, how far down it looks, and from which side,
+# in meters and degrees.
+CAMERA_TARGET = f"{ROBOT_PREFIX}link_lift"  # The part that slides up and down the mast.
+CAMERA_DISTANCE = 1.0
 CAMERA_ELEVATION = -40.0
 CAMERA_AZIMUTH = 135.0
 
@@ -48,7 +50,7 @@ def main() -> None:
     threads_before = set(threading.enumerate())
     viewer = mujoco.viewer.launch_passive(model, data)
     try:
-        follow_robot(viewer, model)
+        set_up_camera(viewer)
         run_controller(model, data, hunt, tracked, MAX_SECONDS, real_time(viewer, data))
         report(hunt, data, task_scene)
         keep_running(model, data, viewer)
@@ -58,12 +60,15 @@ def main() -> None:
         close_viewer(viewer, set(threading.enumerate()) - threads_before)
 
 
-def follow_robot(viewer: mujoco.viewer.Handle, model: mujoco.MjModel) -> None:
-    """Make the viewer's camera follow the robot's base."""
+def set_up_camera(viewer: mujoco.viewer.Handle) -> None:
+    """Point the viewer's camera at the robot from the starting distance and angle.
+
+    It is a free camera that real_time keeps aiming at the lift. MuJoCo's own tracking
+    camera can only look at a robot's center of mass, which sits low in the base.
+    """
 
     with viewer.lock():
-        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-        viewer.cam.trackbodyid = model.body(f"{ROBOT_PREFIX}base_link").id
+        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
         viewer.cam.distance = CAMERA_DISTANCE
         viewer.cam.elevation = CAMERA_ELEVATION
         viewer.cam.azimuth = CAMERA_AZIMUTH
@@ -72,7 +77,8 @@ def follow_robot(viewer: mujoco.viewer.Handle, model: mujoco.MjModel) -> None:
 def real_time(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[], None]:
     """Return a function that redraws the viewer and waits, so the simulation runs at real-time speed.
 
-    It stops the program when the viewer window has been closed.
+    It also keeps the camera aimed at the robot's lift, and stops the program when the
+    viewer window has been closed.
     """
 
     start = time.perf_counter() - data.time
@@ -80,6 +86,8 @@ def real_time(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[],
     def redraw_and_wait() -> None:
         if not viewer.is_running():
             raise KeyboardInterrupt
+        with viewer.lock():
+            viewer.cam.lookat[:] = data.body(CAMERA_TARGET).xpos
         viewer.sync()
         time.sleep(max(0.0, data.time - (time.perf_counter() - start)))
 
