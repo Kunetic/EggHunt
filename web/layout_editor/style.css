@@ -146,13 +146,19 @@ kbd {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
+/* The title bar looks like the toolbar buttons, so it stands out as the handle for dragging.
+   It fills the top of the box edge to edge; the box's own border outlines it. */
 .properties h3 {
   cursor: move;
   user-select: none;
-  margin: 0 0 6px;
+  margin: -8px -10px 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid #555;
+  border-radius: 3px 3px 0 0;
+  background: #3a3c42;
   font-size: 13px;
   font-weight: 600;
-  color: #bbb;
+  color: #ddd;
 }
 
 .properties td {

@@ -2,6 +2,9 @@
 // Only one is open at a time. Clicking anywhere outside it closes it.
 // Changes in the properties box are sent right away, so closing it never loses anything.
 
+// The properties box opens this many pixels right of the mouse, so it doesn't cover the clicked item.
+const PROPERTIES_SHIFT = 20;
+
 let openBox = null;
 
 // Close the open menu or properties box, if any.
@@ -71,7 +74,7 @@ export function showProperties(clientX, clientY, title, fields, onChange) {
   message.className = "message";
   box.appendChild(message);
 
-  placeOnScreen(box, clientX, clientY);
+  placeOnScreen(box, clientX + PROPERTIES_SHIFT, clientY);
 }
 
 // Show the latest values in the properties box, leaving the field being typed in alone.
