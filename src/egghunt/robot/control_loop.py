@@ -3,6 +3,7 @@
 Every control tick it reads the world state, asks the controller for actuator
 targets and hands them to the robot's actuators. The physics runs several small
 steps between ticks, like a real robot's control loop running slower than the world.
+The floor map is built once, at the start.
 """
 
 from collections.abc import Callable
@@ -10,11 +11,14 @@ from typing import Protocol
 
 import mujoco
 
-from egghunt.scene.scene_builder import ROBOT_PREFIX
+from egghunt.robot.stretch_geometry import STOWED_RADIUS
+from egghunt.robot.stretch_model import ROBOT_PREFIX
+from egghunt.world.floor_map import build_floor_map
 from egghunt.world.sim_reader import read_world_state
 from egghunt.world.world_state import WorldState
 
 CONTROL_RATE = 50  # Control ticks per second.
+MAP_MARGIN = 0.05  # Meters of extra room kept between the robot and obstacles.
 
 
 class Controller(Protocol):
@@ -40,12 +44,14 @@ def run_controller(
     """
 
     steps_per_tick = max(1, round(1 / (CONTROL_RATE * model.opt.timestep)))
-    world = read_world_state(model, data, tracked)
+    mujoco.mj_forward(model, data)
+    floor_map = build_floor_map(model, data, STOWED_RADIUS + MAP_MARGIN)
+    world = read_world_state(model, data, tracked, floor_map)
 
     while not controller.finished and data.time < max_seconds:
         apply_targets(data, controller.update(world))
         mujoco.mj_step(model, data, nstep=steps_per_tick)
-        world = read_world_state(model, data, tracked)
+        world = read_world_state(model, data, tracked, floor_map)
 
         if after_tick:
             after_tick()

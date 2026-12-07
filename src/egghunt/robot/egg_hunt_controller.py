@@ -1,0 +1,87 @@
+"""The egg hunt: fetch each egg and drop it in the basket.
+
+This file shows only the flow. Each state lives in its own file in robot/states/.
+The Stretch's arm reaches out to its right, so for every pick-up and drop the robot
+parks beside the spot, turns its side to it and lines up, before using the arm.
+While driving, the gripper is folded in over the base.
+"""
+
+from egghunt.robot.hunt_memory import HuntMemory
+from egghunt.robot.state_machine import FINISHED, Flow, StateMachine
+from egghunt.robot.states.aim_at import AimAt
+from egghunt.robot.states.choose_egg import ChooseEgg
+from egghunt.robot.states.drive_to import DriveTo
+from egghunt.robot.states.face_side import FaceSide
+from egghunt.robot.states.line_up import LineUp
+from egghunt.robot.states.move_arm import MoveArm
+from egghunt.robot.states.move_lift import MoveLift
+from egghunt.robot.states.set_pose import SetPose
+from egghunt.robot.states.targets import basket_position, beside, egg_position, fixed, height_above, reach_to
+from egghunt.robot.stretch_geometry import (
+    GRASP_ABOVE_LIFT,
+    GRIPPER_CLOSED_POSE,
+    GRIPPER_OPENED,
+    LIFT_MIN_FOR_STOWING,
+    WRIST_STOWED,
+    WRIST_STRAIGHT,
+)
+from egghunt.scene.basket import HEIGHT as BASKET_HEIGHT
+from egghunt.task.table_egg import TableEgg
+
+DRIVING_HEIGHT = LIFT_MIN_FOR_STOWING + 0.05 + GRASP_ABOVE_LIFT  # Grasp point height while driving empty-handed.
+CLEARANCE = 0.08  # Meters the gripper stays above the egg while reaching over it.
+GRIP_DEPTH = 0.02  # Meters past the egg's middle to reach, so the egg sits deep in the hand and can't squeeze out.
+PICK_UP_HEIGHT = 0.15  # Meters the egg is lifted off the table.
+DROP_HEIGHT = 0.1  # Meters above the basket's rim to let go of the egg.
+WRIST_SECONDS = 2.5  # Time for the wrist to fold in or out.
+GRIP_SECONDS = 1.5  # Time for the fingers to close firmly or open.
+retracted = fixed(0.0)
+above_rim = height_above(basket_position, BASKET_HEIGHT + DROP_HEIGHT)
+
+
+def hunt_flow() -> Flow:
+    """Return the egg hunt's flow, with new states, so every hunt has its own."""
+
+    return {
+        # Pick the next egg, or stop when all are in the basket.
+        "choose_egg": (ChooseEgg(), {"found": "get_ready", "none_left": FINISHED}),
+        # Raise the lift so the gripper can fold in over the base, then drive beside the egg.
+        "get_ready": (MoveLift(fixed(DRIVING_HEIGHT)), {"done": "stow_to_drive"}),
+        "stow_to_drive": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "drive_to_egg"}),
+        "drive_to_egg": (DriveTo(beside(egg_position)), {"done": "face_egg"}),
+        "face_egg": (FaceSide(), {"done": "line_up_with_egg"}),
+        "line_up_with_egg": (LineUp(egg_position), {"done": "raise_above_egg"}),
+        # Unfold the gripper above the egg, reach over it, lower around it and grip.
+        "raise_above_egg": (MoveLift(height_above(egg_position, CLEARANCE)), {"done": "unstow_above_egg"}),
+        "unstow_above_egg": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "reach_over_egg"}),
+        "reach_over_egg": (MoveArm(reach_to(egg_position, GRIP_DEPTH)), {"done": "lower_to_egg"}),
+        "lower_to_egg": (MoveLift(height_above(egg_position, 0.0)), {"done": "grip_egg"}),
+        "grip_egg": (SetPose(GRIPPER_CLOSED_POSE, GRIP_SECONDS), {"done": "lift_egg"}),
+        # Lift the egg, pull it in and fold it in over the base.
+        "lift_egg": (MoveLift(height_above(egg_position, PICK_UP_HEIGHT)), {"done": "retract_with_egg"}),
+        "retract_with_egg": (MoveArm(retracted), {"done": "stow_with_egg"}),
+        "stow_with_egg": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "aim_at_basket"}),
+        # Drive beside the basket, straight across from where the robot is.
+        "aim_at_basket": (AimAt(basket_position), {"done": "drive_to_basket"}),
+        "drive_to_basket": (DriveTo(beside(basket_position)), {"done": "face_basket"}),
+        "face_basket": (FaceSide(), {"done": "line_up_with_basket"}),
+        "line_up_with_basket": (LineUp(basket_position), {"done": "unstow_at_basket"}),
+        # Unfold, lower to just above the rim, reach over the basket and let go.
+        "unstow_at_basket": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "lower_to_basket"}),
+        "lower_to_basket": (MoveLift(above_rim), {"done": "reach_over_basket"}),
+        "reach_over_basket": (MoveArm(reach_to(basket_position)), {"done": "release_egg"}),
+        "release_egg": (SetPose(GRIPPER_OPENED, GRIP_SECONDS), {"done": "retract_from_basket"}),
+        "retract_from_basket": (MoveArm(retracted), {"done": "choose_egg"}),
+    }
+
+
+def make_egg_hunt(eggs: list[TableEgg], basket_id: str) -> StateMachine:
+    """Make a state machine that fetches the eggs in order and drops them in the basket."""
+
+    memory = HuntMemory(
+        eggs_left=[egg.egg_id for egg in eggs],
+        approaches={egg.egg_id: egg.approach for egg in eggs},
+        basket_id=basket_id,
+    )
+
+    return StateMachine(hunt_flow(), "choose_egg", memory)

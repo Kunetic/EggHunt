@@ -1,0 +1,122 @@
+"""Shows the Stretch fetching the eggs of a task and dropping them in the basket, in MuJoCo's viewer.
+
+Usage: uv run python scripts/run_egg_hunt.py data/tasks/test_task.json
+
+The camera follows the robot; drag with the mouse to look around it.
+Press 1 to hide or show the walls. Close the window or press Ctrl+C to stop.
+The simulation keeps running after the hunt until then.
+"""
+
+import argparse
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import mujoco
+import mujoco.viewer
+
+from egghunt.robot.control_loop import CONTROL_RATE, run_controller
+from egghunt.robot.egg_hunt_controller import make_egg_hunt
+from egghunt.robot.state_machine import StateMachine
+from egghunt.robot.stretch_model import ROBOT_PREFIX
+from egghunt.scene.basket import BASKET_ID, is_inside_basket
+from egghunt.task.task_scene import TaskScene, load_task_scene
+
+MAX_SECONDS = 600.0  # Simulated seconds before giving up.
+VIEWER_CLOSE_SECONDS = 5.0  # Longest wait for the viewer's window to shut down.
+
+# The follow camera: how far back, how far down it looks, and from which side, in meters and degrees.
+CAMERA_DISTANCE = 3.0
+CAMERA_ELEVATION = -40.0
+CAMERA_AZIMUTH = 135.0
+
+
+def main() -> None:
+    """Build the task's scene, then run the hunt in the viewer at real-time speed."""
+
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("task", type=Path, help="Path to a task JSON file.")
+    args = parser.parse_args()
+
+    task_scene = load_task_scene(args.task)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    tracked = {egg.egg_id: "egg" for egg in task_scene.eggs} | {BASKET_ID: "basket"}
+
+    threads_before = set(threading.enumerate())
+    viewer = mujoco.viewer.launch_passive(model, data)
+    try:
+        follow_robot(viewer, model)
+        run_controller(model, data, hunt, tracked, MAX_SECONDS, real_time(viewer, data))
+        report(hunt, data, task_scene)
+        keep_running(model, data, viewer)
+    except KeyboardInterrupt:
+        print("Stopped.")
+    finally:
+        close_viewer(viewer, set(threading.enumerate()) - threads_before)
+
+
+def follow_robot(viewer: mujoco.viewer.Handle, model: mujoco.MjModel) -> None:
+    """Make the viewer's camera follow the robot's base."""
+
+    with viewer.lock():
+        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        viewer.cam.trackbodyid = model.body(f"{ROBOT_PREFIX}base_link").id
+        viewer.cam.distance = CAMERA_DISTANCE
+        viewer.cam.elevation = CAMERA_ELEVATION
+        viewer.cam.azimuth = CAMERA_AZIMUTH
+
+
+def real_time(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[], None]:
+    """Return a function that redraws the viewer and waits, so the simulation runs at real-time speed.
+
+    It stops the program when the viewer window has been closed.
+    """
+
+    start = time.perf_counter() - data.time
+
+    def redraw_and_wait() -> None:
+        if not viewer.is_running():
+            raise KeyboardInterrupt
+        viewer.sync()
+        time.sleep(max(0.0, data.time - (time.perf_counter() - start)))
+
+    return redraw_and_wait
+
+
+def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> None:
+    """Print how the hunt went and how many eggs ended up in the basket."""
+
+    basket = task_scene.task.basket
+    in_basket = sum(is_inside_basket(tuple(data.body(egg.egg_id).xpos), basket) for egg in task_scene.eggs)
+    outcome = f"failed in state '{hunt.failed_in}'" if hunt.failed else "finished"
+    print(f"Hunt {outcome} after {data.time:.1f} s; {in_basket} of {len(task_scene.eggs)} eggs in the basket.")
+
+
+def keep_running(model: mujoco.MjModel, data: mujoco.MjData, viewer: mujoco.viewer.Handle) -> None:
+    """Keep simulating with the last actuator targets until the viewer is closed."""
+
+    steps_per_tick = max(1, round(1 / (CONTROL_RATE * model.opt.timestep)))
+    redraw_and_wait = real_time(viewer, data)
+
+    while viewer.is_running():
+        mujoco.mj_step(model, data, nstep=steps_per_tick)
+        redraw_and_wait()
+
+
+def close_viewer(viewer: mujoco.viewer.Handle, viewer_threads: set[threading.Thread]) -> None:
+    """Close the viewer's window and wait until it is gone.
+
+    Closing only asks the viewer's own thread to stop. If Python exits while that thread
+    is still drawing, the program crashes, so wait for the thread to finish first.
+    """
+
+    viewer.close()
+    for thread in viewer_threads:
+        thread.join(VIEWER_CLOSE_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
