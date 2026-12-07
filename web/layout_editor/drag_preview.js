@@ -5,10 +5,15 @@
 const MIN_OPENING_WIDTH = 0.3; // Meters; only for the preview, the server has the real limit.
 
 // Return a copy of the layout with the dragged item moved to follow the mouse.
-// The item is a node, a wall, a door or window, or one end of a door or window.
+// The item is a node, a wall, a door or window, one end of a door or window,
+// a piece of furniture or the robot's start spot.
 export function previewLayout(layout, item, startWorld, cursor) {
   if (item.kind === "node" || item.kind === "wall") {
     return movedNodes(layout, item, cursor[0] - startWorld[0], cursor[1] - startWorld[1]);
+  }
+
+  if (item.kind === "furniture" || item.kind === "robot") {
+    return movedItem(layout, item, cursor[0] - startWorld[0], cursor[1] - startWorld[1]);
   }
 
   const opening = layout.openings.find((candidate) => candidate.id === item.id);
@@ -47,6 +52,16 @@ function movedNodes(layout, item, deltaX, deltaY) {
   );
 
   return { ...layout, nodes };
+}
+
+// Return a copy of the layout with a piece of furniture or the robot's start spot shifted.
+function movedItem(layout, item, deltaX, deltaY) {
+  const shift = (thing) => ({ ...thing, x: thing.x + deltaX, y: thing.y + deltaY });
+
+  if (item.kind === "robot") {
+    return { ...layout, robot_start: shift(layout.robot_start) };
+  }
+  return { ...layout, furniture: layout.furniture.map((piece) => (piece.id === item.id ? shift(piece) : piece)) };
 }
 
 // Describe a wall by its start point, its direction (one meter long) and its length.

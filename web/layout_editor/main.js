@@ -23,7 +23,7 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end"];
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "furniture", "robot"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
 
@@ -188,8 +188,9 @@ async function finishDrag(gesture, world) {
   if (kind === "node") {
     await runAction("move_node", { node: id, point: world, snap_radius: snapRadius() });
   } else if (kind === "wall") {
-    const delta = [world[0] - gesture.startWorld[0], world[1] - gesture.startWorld[1]];
-    await runAction("move_wall", { wall: id, delta });
+    await runAction("move_wall", { wall: id, delta: dragDistance(gesture, world) });
+  } else if (kind === "furniture" || kind === "robot") {
+    await runAction("move_item", { id, delta: dragDistance(gesture, world) });
   } else {
     // Doors and windows: send where the preview put them; the server rounds to the grid.
     const moved = state.preview.openings.find((opening) => opening.id === id);
@@ -199,6 +200,11 @@ async function finishDrag(gesture, world) {
       await runAction("resize_opening", { id, near: moved.offset, far: moved.offset + moved.width });
     }
   }
+}
+
+// Return how far the mouse moved during a drag, in world meters.
+function dragDistance(gesture, world) {
+  return [world[0] - gesture.startWorld[0], world[1] - gesture.startWorld[1]];
 }
 
 // In wall mode, a drag draws one wall and a click starts or continues a chain of walls.

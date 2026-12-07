@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
+from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening
 from egghunt.layout.layout_file import check_layout, load_layout
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
@@ -81,3 +81,22 @@ def test_resizing_works_with_ends_swapped(layout) -> None:
 def test_resizing_below_the_minimum_width_is_refused(layout) -> None:
     with pytest.raises(ValueError, match="at least"):
         resize_opening(layout, "door1", 0.5, 0.6)
+
+
+def test_table_moves_by_whole_grid_steps(layout) -> None:
+    new = move_item(layout, "table1", 0.48, -1.02)
+
+    table = new.furniture[0]
+    assert (table.x, table.y, table.rotation) == (pytest.approx(2.5), pytest.approx(2.5), 0)
+    assert layout.furniture[0].x == 2.0
+
+
+def test_robot_start_moves_and_keeps_its_rotation(layout) -> None:
+    new = move_item(layout, "robot", 1.0, 0.5)
+
+    assert (new.robot_start.x, new.robot_start.y, new.robot_start.rotation) == (2.5, 2.0, 90)
+
+
+def test_moving_an_unknown_item_is_refused(layout) -> None:
+    with pytest.raises(ValueError, match="Unknown furniture"):
+        move_item(layout, "w1", 1.0, 0.0)

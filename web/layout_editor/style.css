@@ -261,11 +261,13 @@ main {
   fill: #c9a67e;
   stroke: #8a6a45;
   stroke-width: 1.5;
+  cursor: pointer;
 }
 
 .furniture.selected {
   stroke: #2f6fde;
   stroke-width: 3;
+  cursor: move;
 }
 
 .robot {
@@ -278,6 +280,7 @@ main {
 .robot.selected {
   stroke: #2f6fde;
   stroke-width: 3;
+  cursor: move;
 }
 
 .robot-heading {

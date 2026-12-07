@@ -1,4 +1,4 @@
-"""Edits the things in a layout other than walls: doors, windows and furniture.
+"""Edits the things in a layout other than walls: doors, windows, furniture and the robot's start.
 
 It also offers one delete that works for anything with an id, so the editor
 doesn't need to know what kind of item is selected.
@@ -8,6 +8,7 @@ Every function returns a new layout; the old one is left unchanged.
 from dataclasses import replace
 
 from egghunt.layout.layout_file import Layout, Opening
+from egghunt.layout.property_edits import ROBOT_ID
 from egghunt.layout.snapping import GRID_SIZE, find_nearest_wall
 from egghunt.layout.wall_edits import delete_node, delete_wall, find_wall
 
@@ -75,6 +76,26 @@ def resize_opening(layout: Layout, opening_id: str, near: float, far: float) -> 
         raise ValueError(f"A {opening.type} must be at least {MIN_OPENING_WIDTH} m wide")
 
     return replace_opening(layout, replace(opening, offset=round(near, 6), width=round(far - near, 6)))
+
+
+def move_item(layout: Layout, item_id: str, delta_x: float, delta_y: float) -> Layout:
+    """Shift a piece of furniture or the robot's start spot, keeping its rotation.
+
+    The shift is rounded to whole grid steps, like moving a wall.
+    """
+
+    delta_x, delta_y = round(delta_x / GRID_SIZE) * GRID_SIZE, round(delta_y / GRID_SIZE) * GRID_SIZE
+
+    def shifted(item):
+        return replace(item, x=round(item.x + delta_x, 6), y=round(item.y + delta_y, 6))
+
+    if item_id == ROBOT_ID:
+        return replace(layout, robot_start=shifted(layout.robot_start))
+
+    if not any(piece.id == item_id for piece in layout.furniture):
+        raise ValueError(f"Unknown furniture {item_id}")
+
+    return replace(layout, furniture=[shifted(piece) if piece.id == item_id else piece for piece in layout.furniture])
 
 
 def find_opening(layout: Layout, opening_id: str) -> Opening:

@@ -61,6 +61,13 @@ def test_add_wall_returns_the_new_layout_and_end_node(base_url: str) -> None:
     assert body["can_undo"]
 
 
+def test_move_item_shifts_the_robot_start(base_url: str) -> None:
+    status, body = post(f"{base_url}/api/move_item", {"id": "robot", "delta": [1.0, 0.0]})
+
+    assert status == 200
+    assert body["layout"]["robot_start"]["x"] == 2.5
+
+
 def test_refused_action_returns_the_reason_and_unchanged_layout(base_url: str) -> None:
     status, body = post(f"{base_url}/api/add_wall", {"start": [0, 0], "end": [4, 0], "snap_radius": 0.15})
 
