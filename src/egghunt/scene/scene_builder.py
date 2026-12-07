@@ -167,7 +167,7 @@ def add_table_parts(body: mujoco.MjsBody, name: str, width: float, depth: float,
 def attach_robot(scene: mujoco.MjSpec, robot_spec: mujoco.MjSpec, start: RobotStart) -> None:
     """Place the robot in the scene at its start position.
 
-    All robot names get the prefix "stretch/", for example "stretch/forward".
+    All robot names get the prefix "stretch/", for example "stretch/lift".
     """
 
     frame = scene.worldbody.add_frame(pos=[start.x, start.y, 0], quat=yaw_to_quat(math.radians(start.rotation)))

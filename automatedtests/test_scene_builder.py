@@ -34,9 +34,9 @@ def model(robot_xml: Path) -> mujoco.MjModel:
 def test_robot_has_all_its_actuators(model: mujoco.MjModel) -> None:
     names = [model.actuator(index).name for index in range(model.nu)]
 
-    assert len(names) == 8
-    assert "stretch/forward" in names
-    assert "stretch/grip" in names
+    assert len(names) == 10
+    assert "stretch/left_wheel_vel" in names
+    assert "stretch/gripper" in names
 
 
 def test_scene_keeps_the_robot_physics_settings(model: mujoco.MjModel, robot_xml: Path) -> None:
