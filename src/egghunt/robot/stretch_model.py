@@ -1,6 +1,7 @@
 """Finds the Stretch 3 robot model and places it in a scene.
 
-The robot comes unchanged from MuJoCo Menagerie, Google DeepMind's collection of robot models.
+The robot comes from MuJoCo Menagerie, Google DeepMind's collection of robot models,
+with one change: firmer fingertips (see firm_up_fingertips).
 Menagerie is cloned outside this project. Set MENAGERIE_PATH to point at the clone;
 without it we look in ~/Projects/mujoco_menagerie.
 """
@@ -18,6 +19,9 @@ MENAGERIE_ENV_VAR = "MENAGERIE_PATH"
 DEFAULT_MENAGERIE_PATH = Path.home() / "Projects" / "mujoco_menagerie"
 STRETCH_XML = Path("hello_robot_stretch_3") / "stretch.xml"
 ROBOT_PREFIX = "stretch/"  # Put in front of every name in the robot model, like "stretch/lift".
+FINGERTIP_JOINTS = ["rubber_left_x", "rubber_left_y", "rubber_right_x", "rubber_right_y"]
+FINGERTIP_STIFFNESS = 10.0  # Newton meters per radian; Menagerie uses 1.
+FINGERTIP_ARMATURE = 1e-5  # Extra rotational inertia, so the stiffer springs stay stable.
 
 
 def find_stretch_xml() -> Path:
@@ -36,8 +40,24 @@ def attach_robot(scene: mujoco.MjSpec, robot_spec: mujoco.MjSpec, start: RobotSt
     """Place the robot in the scene at its start position, with its physics settings."""
 
     copy_physics_options(robot_spec, scene)
+    firm_up_fingertips(robot_spec)
     frame = scene.worldbody.add_frame(pos=[start.x, start.y, 0], quat=yaw_to_quat(math.radians(start.rotation)))
     frame.attach_body(robot_spec.body("base_link"), ROBOT_PREFIX, "")
+
+
+def firm_up_fingertips(robot_spec: mujoco.MjSpec) -> None:
+    """Make the rubber fingertip pads stiffer, so a held egg stays put.
+
+    In Menagerie the pads tilt on weak springs. A held egg slowly twists them over, so it
+    sags and drops out while the robot drives, and when the gripper opens the twisted pads
+    spring back and fling the egg away. The pads weigh only 5 grams, so stiffer springs would
+    swing faster than the simulation's time step can follow; the armature slows them down.
+    """
+
+    for name in FINGERTIP_JOINTS:
+        joint = robot_spec.joint(name)
+        joint.stiffness[0] = FINGERTIP_STIFFNESS
+        joint.armature = FINGERTIP_ARMATURE
 
 
 def copy_physics_options(robot_spec: mujoco.MjSpec, scene: mujoco.MjSpec) -> None:

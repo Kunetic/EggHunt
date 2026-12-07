@@ -13,7 +13,10 @@ LIFT_MIN_FOR_STOWING = 0.3  # Below this the folded gripper rests on the base.
 STOWED_RADIUS = 0.26  # Meters from the base's center to its farthest part, with the gripper folded in.
 
 GRIPPER_OPEN = 0.04
-GRIPPER_CLOSED = -0.02
+# Closing target for a gentle grip on an egg: about 1 cm past touching it. Squeezing harder
+# bends the springy rubber fingertips, which then roll the egg out while driving and fling it
+# away when the gripper opens.
+GRIPPER_CLOSED = -0.01
 
 # Partial poses: actuator targets that are set together.
 WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0}

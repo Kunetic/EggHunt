@@ -32,7 +32,9 @@ DRIVING_HEIGHT = LIFT_MIN_FOR_STOWING + 0.05 + GRASP_ABOVE_LIFT  # Grasp point h
 CLEARANCE = 0.08  # Meters the gripper stays above the egg while reaching over it.
 GRIP_DEPTH = 0.02  # Meters past the egg's middle to reach, so the egg sits deep in the hand and can't squeeze out.
 PICK_UP_HEIGHT = 0.15  # Meters the egg is lifted off the table.
-DROP_HEIGHT = 0.1  # Meters above the basket's rim to let go of the egg.
+# Meters above the basket's rim to let go of the egg. The gripper's body hangs about 6 cm
+# below the grasp point and can't fit in the basket, so this keeps it 1 cm clear of the rim.
+DROP_HEIGHT = 0.07
 WRIST_SECONDS = 2.5  # Time for the wrist to fold in or out.
 GRIP_SECONDS = 1.5  # Time for the fingers to close firmly or open.
 retracted = fixed(0.0)
