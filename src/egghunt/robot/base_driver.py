@@ -5,6 +5,9 @@ opposite speeds turn it on the spot. Positive speeds drive forward,
 and a faster right wheel turns it left (counterclockwise, seen from above).
 
 Speeds slow down near the goal, so the base doesn't jolt when it stops.
+Wheel commands must also change gradually (see ramp_wheels): a sudden jump asks the
+wheel motors for more force than they have, and the simulated motors then start to
+chatter, which makes the standing robot creep across the floor.
 """
 
 import math
@@ -14,6 +17,7 @@ from egghunt.world.world_state import RobotState
 MAX_WHEEL_SPEED = 6.0  # The wheel actuators' limit; about 0.1 m/s of driving.
 TURN_GAIN = 10.0  # Wheel speed per radian of heading still to turn.
 DRIVE_GAIN = 40.0  # Wheel speed per meter still to drive.
+MAX_WHEEL_CHANGE = 0.4  # Most a wheel command may change per control tick.
 
 
 def turn_wheels(robot: RobotState, target_yaw: float) -> tuple[float, float]:
@@ -43,6 +47,15 @@ def roll_wheels(distance: float) -> tuple[float, float]:
     speed = limit(DRIVE_GAIN * distance)
 
     return speed, speed
+
+
+def ramp_wheels(sent: tuple[float, float], wanted: tuple[float, float]) -> tuple[float, float]:
+    """Return wheel commands that move from the last ones sent toward the wanted ones, one small step at a time."""
+
+    def step(last: float, goal: float) -> float:
+        return last + max(-MAX_WHEEL_CHANGE, min(MAX_WHEEL_CHANGE, goal - last))
+
+    return step(sent[0], wanted[0]), step(sent[1], wanted[1])
 
 
 def angle_difference(target: float, current: float) -> float:

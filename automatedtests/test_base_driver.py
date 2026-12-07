@@ -4,7 +4,15 @@ import math
 
 import pytest
 
-from egghunt.robot.base_driver import MAX_WHEEL_SPEED, angle_difference, drive_wheels, roll_wheels, turn_wheels
+from egghunt.robot.base_driver import (
+    MAX_WHEEL_CHANGE,
+    MAX_WHEEL_SPEED,
+    angle_difference,
+    drive_wheels,
+    ramp_wheels,
+    roll_wheels,
+    turn_wheels,
+)
 from egghunt.world.world_state import RobotState
 
 
@@ -36,3 +44,8 @@ def test_point_behind_only_turns() -> None:
 
 def test_rolling_slows_down_near_the_goal() -> None:
     assert roll_wheels(-0.01) == pytest.approx((-0.4, -0.4))
+
+
+def test_wheel_commands_ramp_instead_of_jumping() -> None:
+    assert ramp_wheels((0.0, 0.0), (6.0, -6.0)) == (MAX_WHEEL_CHANGE, -MAX_WHEEL_CHANGE)
+    assert ramp_wheels((1.0, 1.0), (1.1, 0.9)) == pytest.approx((1.1, 0.9))
