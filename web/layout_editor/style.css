@@ -45,6 +45,18 @@ body {
   cursor: default;
 }
 
+.icon-button {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px !important;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
 .separator {
   width: 1px;
   height: 20px;
@@ -52,8 +64,46 @@ body {
   margin: 0 4px;
 }
 
-#hint {
+/* The Create menu opens just below its button. */
+
+.menu-anchor {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  background: #2b2d31;
+  border: 1px solid #555;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+#toolbar .menu button {
+  display: flex;
+  justify-content: space-between;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+#toolbar .menu button:hover {
+  background: #4a6fa5;
+}
+
+kbd {
   color: #999;
+  font-family: inherit;
 }
 
 #status {
@@ -79,8 +129,10 @@ main {
   user-select: none;
 }
 
-#plan.wall-mode {
-  cursor: crosshair;
+/* In create modes everything in the top view shows a crosshair, because clicks create. */
+#plan.create-mode,
+#plan.create-mode * {
+  cursor: crosshair !important;
 }
 
 #studio {
@@ -110,6 +162,7 @@ main {
 
 .wall.selected {
   stroke: #2f6fde;
+  cursor: move;
 }
 
 .door {

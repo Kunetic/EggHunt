@@ -9,7 +9,7 @@ All distances are in meters.
 import math
 from dataclasses import dataclass
 
-from egghunt.layout.layout_file import Layout, Node
+from egghunt.layout.layout_file import Layout, Node, Wall
 
 GRID_SIZE = 0.1
 
@@ -89,6 +89,19 @@ def find_nearest_wall_point(
             best = (distance, Snap(point[0], point[1], wall=wall.id))
 
     return best[1] if best else None
+
+
+def find_nearest_wall(layout: Layout, x: float, y: float, radius: float) -> tuple[Wall, float] | None:
+    """Return the closest wall within the radius and how far along it the closest spot is, if any."""
+
+    best: tuple[float, Wall, float] | None = None
+    for wall in layout.walls:
+        start, end = layout.wall_ends(wall)
+        fraction, distance = project_onto_segment(x, y, start.x, start.y, end.x, end.y)
+        if distance <= radius and (best is None or distance < best[0]):
+            best = (distance, wall, fraction * layout.wall_length(wall))
+
+    return (best[1], best[2]) if best else None
 
 
 def snap_to_grid(x: float, y: float) -> tuple[float, float]:

@@ -3,9 +3,12 @@
 // and draws the layout the server sends back. During a drag it only draws a preview.
 //
 // Select mode: click an item to select it, drag a node or wall to move it, drag empty space to pan.
-// Wall mode: click twice to draw a wall and keep clicking to draw connected walls,
-// or drag to draw a single wall. Esc or right-click ends the chain, a second time leaves wall mode.
-// In every mode: middle-drag or Space+drag pans, the mouse wheel zooms.
+// Create modes (chosen from the Create menu):
+//   Wall: click twice to draw a wall and keep clicking to draw connected walls, or drag for a single wall.
+//         Esc or right-click ends the chain.
+//   Window and Door: click on a wall to put one there.
+// The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
+// In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 
 import { fetchConfig, fetchState, sendAction } from "./api.js";
 import { PlanView } from "./view.js";
@@ -14,24 +17,22 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const ZOOM_STEP = 1.1;
 const DRAGGABLE_KINDS = ["node", "wall"];
-
-const HINTS = {
-  select: "Click to select · drag nodes or walls to move · drag empty space to pan",
-  wall: "Click to start a wall, click again to end it · drag for a single wall · Esc or right-click to stop",
-};
+const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
+const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
 
 const svg = document.getElementById("plan");
+const createMenu = document.getElementById("create-menu");
 const view = new PlanView(svg);
 
 const state = {
   layout: null,
   canUndo: false,
   canRedo: false,
-  mode: "select",
+  mode: "select", // "select", or a create mode: "wall", "window" or "door".
   selection: null,
   chainStart: null, // World point where the next wall starts while drawing connected walls.
   cursor: null, // Mouse position in world meters.
-  gesture: null, // What the mouse is doing right now: panning, dragging an item, or pressing in wall mode.
+  gesture: null, // What the mouse is doing right now: panning, dragging an item, or pressing in a create mode.
   preview: null, // A moved copy of the layout shown during a drag.
   spaceHeld: false,
 };
@@ -81,14 +82,16 @@ function render() {
 
   view.render(state.preview ?? state.layout, state.selection, previewLine());
 
-  document.querySelectorAll("[data-mode]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.mode === state.mode);
-  });
+  // The select button lights up in select mode; the Create button shows the active create mode.
+  const creating = state.mode !== "select";
+  document.getElementById("select").classList.toggle("active", !creating);
+  const createButton = document.getElementById("create");
+  createButton.classList.toggle("active", creating);
+  createButton.textContent = creating ? `Create: ${CREATE_LABELS[state.mode]} ▾` : "Create ▾";
+
   document.getElementById("undo").disabled = !state.canUndo;
   document.getElementById("redo").disabled = !state.canRedo;
-  document.getElementById("delete").disabled = !state.selection;
-  document.getElementById("hint").textContent = HINTS[state.mode];
-  svg.classList.toggle("wall-mode", state.mode === "wall");
+  svg.classList.toggle("create-mode", creating);
 }
 
 // Return the dashed line to show while drawing a wall, or null.
@@ -98,7 +101,7 @@ function previewLine() {
   }
 
   const gesture = state.gesture;
-  if (gesture?.type === "wall-press" && gesture.moved) {
+  if (gesture?.type === "create-press" && gesture.moved) {
     return [gesture.startWorld, state.cursor];
   }
 
@@ -114,11 +117,12 @@ function showStatus(message, isError = false) {
 
 // ---------- Modes and selection ----------
 
-// Switch between select mode and wall mode.
+// Switch to select mode or one of the create modes.
 function setMode(mode) {
   state.mode = mode;
   state.chainStart = null;
   state.selection = null;
+  createMenu.hidden = true;
   render();
 }
 
@@ -156,7 +160,7 @@ function snapRadius() {
 
 // ---------- Mouse ----------
 
-// Start panning, dragging or drawing, depending on the button, the mode and what's under the mouse.
+// Start panning, dragging or creating, depending on the button, the mode and what's under the mouse.
 function onPointerDown(event) {
   svg.setPointerCapture(event.pointerId);
   const screen = view.eventToScreen(event);
@@ -169,7 +173,7 @@ function onPointerDown(event) {
   }
 
   if (event.button === 2) {
-    stopDrawingOrSelect();
+    stepBack();
     return;
   }
 
@@ -177,9 +181,9 @@ function onPointerDown(event) {
     return;
   }
 
-  // Wall mode: remember where the press started; release decides between click and drag.
-  if (state.mode === "wall") {
-    state.gesture = { type: "wall-press", startScreen: screen, startWorld: world, moved: false };
+  // Create modes: remember where the press started; the release decides what happens.
+  if (state.mode !== "select") {
+    state.gesture = { type: "create-press", startScreen: screen, startWorld: world, moved: false };
     return;
   }
 
@@ -203,7 +207,7 @@ function onPointerMove(event) {
   if (gesture?.type === "pan") {
     view.pan(screen[0] - gesture.lastScreen[0], screen[1] - gesture.lastScreen[1]);
     gesture.lastScreen = screen;
-  } else if (gesture?.type === "drag" || gesture?.type === "wall-press") {
+  } else if (gesture?.type === "drag" || gesture?.type === "create-press") {
     gesture.moved ||= distance(screen, gesture.startScreen) > DRAG_PIXELS;
   }
 
@@ -215,7 +219,7 @@ function onPointerMove(event) {
   render();
 }
 
-// Finish the gesture: send a move or a wall to the server.
+// Finish the gesture: send a move, a wall, a window or a door to the server.
 async function onPointerUp(event) {
   const gesture = state.gesture;
   state.gesture = null;
@@ -223,8 +227,10 @@ async function onPointerUp(event) {
 
   if (gesture?.type === "drag" && gesture.moved) {
     await finishDrag(gesture, world);
-  } else if (gesture?.type === "wall-press") {
+  } else if (gesture?.type === "create-press" && state.mode === "wall") {
     await finishWallPress(gesture, world);
+  } else if (gesture?.type === "create-press" && !gesture.moved) {
+    await runAction("add_opening", { type: state.mode, point: world, snap_radius: snapRadius() });
   }
 }
 
@@ -267,12 +273,12 @@ function onWheel(event) {
   render();
 }
 
-// End the current wall chain; when there is none, go back to select mode.
-function stopDrawingOrSelect() {
+// Esc and right-click: end the wall chain first, then leave create mode, then clear the selection.
+function stepBack() {
   if (state.chainStart) {
     state.chainStart = null;
     render();
-  } else if (state.mode === "wall") {
+  } else if (state.mode !== "select") {
     setMode("select");
   } else {
     state.selection = null;
@@ -291,7 +297,8 @@ function onKeyDown(event) {
     state.spaceHeld = true;
     event.preventDefault();
   } else if (key === "escape") {
-    stopDrawingOrSelect();
+    createMenu.hidden = true;
+    stepBack();
   } else if (key === "delete" || key === "backspace") {
     deleteSelection();
   } else if (withControl && key === "z") {
@@ -300,10 +307,8 @@ function onKeyDown(event) {
   } else if (withControl && key === "y") {
     event.preventDefault();
     runAction("redo");
-  } else if (!withControl && key === "w") {
-    setMode("wall");
-  } else if (!withControl && key === "s") {
-    setMode("select");
+  } else if (!withControl && SHORTCUTS[key]) {
+    setMode(SHORTCUTS[key]);
   }
 }
 
@@ -323,6 +328,12 @@ function deleteSelection() {
   }
 }
 
+// Open or close the Create menu. A click anywhere outside it closes it.
+function toggleCreateMenu(event) {
+  event.stopPropagation();
+  createMenu.hidden = !createMenu.hidden;
+}
+
 // Return the distance between two screen points in pixels.
 function distance([x1, y1], [x2, y2]) {
   return Math.hypot(x2 - x1, y2 - y1);
@@ -338,7 +349,7 @@ async function start() {
   const config = await fetchConfig();
   document.getElementById("studio").src = config.studio_url;
 
-  // Mouse and keyboard.
+  // Mouse and keyboard in the top view.
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
   svg.addEventListener("pointerup", onPointerUp);
@@ -348,13 +359,20 @@ async function start() {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", render);
 
-  // Toolbar buttons.
-  document.querySelectorAll("[data-mode]").forEach((button) => {
-    button.addEventListener("click", () => setMode(button.dataset.mode));
+  // Toolbar and Create menu.
+  document.getElementById("select").addEventListener("click", () => setMode("select"));
+  document.getElementById("create").addEventListener("click", toggleCreateMenu);
+  createMenu.querySelectorAll("[data-create]").forEach((option) => {
+    option.addEventListener("click", () => setMode(option.dataset.create));
   });
+  document.addEventListener("pointerdown", (event) => {
+    if (!event.target.closest(".menu-anchor")) {
+      createMenu.hidden = true;
+    }
+  });
+  window.addEventListener("blur", () => (createMenu.hidden = true)); // Clicking into the 3D view.
   document.getElementById("undo").addEventListener("click", () => runAction("undo"));
   document.getElementById("redo").addEventListener("click", () => runAction("redo"));
-  document.getElementById("delete").addEventListener("click", deleteSelection);
 
   render();
 }
