@@ -67,5 +67,5 @@ def test_text_that_is_not_a_number_is_refused(layout) -> None:
 def test_window_taller_than_its_wall_is_caught_by_the_layout_check(layout) -> None:
     new = set_properties(layout, "window1", {"height": 3.0})
 
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(ValueError, match="too tall for its wall"):
         check_layout(new)

@@ -195,7 +195,7 @@ def check_walls(layout: Layout) -> None:
                 raise ValueError(f"Wall {wall.id} uses unknown node {node_id}")
 
         if layout.wall_length(wall) == 0:
-            raise ValueError(f"Wall {wall.id} has zero length")
+            raise ValueError("A wall can't have zero length")
 
 
 def check_openings(layout: Layout) -> None:
@@ -208,14 +208,25 @@ def check_openings(layout: Layout) -> None:
             raise ValueError(f"Opening {opening.id} uses unknown wall {opening.wall}")
 
         # The opening must stay within the wall's length and height.
-        fits_along = opening.offset >= 0 and opening.offset + opening.width <= layout.wall_length(wall)
-        fits_up = opening.sill >= 0 and opening.sill + opening.height <= wall.height
-        if not (fits_along and fits_up):
-            raise ValueError(f"Opening {opening.id} does not fit inside wall {wall.id}")
+        if opening.offset < 0 or opening.offset + opening.width > layout.wall_length(wall):
+            raise ValueError(f"The {opening.type} doesn't fit along its wall")
+        if opening.sill < 0:
+            raise ValueError(f"The {opening.type} can't start below the floor")
+        if opening.sill + opening.height > wall.height:
+            raise ValueError(f"The {opening.type} is too tall for its wall")
 
     # Openings in the same wall must not overlap along the wall.
     for wall in layout.walls:
         openings = sorted(layout.openings_in(wall), key=lambda opening: opening.offset)
         for first, second in zip(openings, openings[1:]):
             if first.offset + first.width > second.offset:
-                raise ValueError(f"Openings {first.id} and {second.id} overlap in wall {wall.id}")
+                raise ValueError(describe_overlap(first.type, second.type))
+
+
+def describe_overlap(first_type: str, second_type: str) -> str:
+    """Say which openings overlap, like "The door and the window overlap"."""
+
+    if first_type == second_type:
+        return f"The two {first_type}s overlap"
+
+    return f"The {first_type} and the {second_type} overlap"

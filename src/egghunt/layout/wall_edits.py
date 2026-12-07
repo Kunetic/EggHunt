@@ -87,7 +87,7 @@ def split_wall(layout: Layout, wall_id: str, x: float, y: float) -> tuple[Layout
         elif opening.offset >= split_at:
             openings.append(replace(opening, wall=second_half.id, offset=opening.offset - split_at))
         else:
-            raise ValueError(f"Can't split wall {wall.id} through {opening.id}")
+            raise ValueError(f"A wall can't connect through a {opening.type}")
 
     walls = [first_half if item.id == wall.id else item for item in layout.walls] + [second_half]
 

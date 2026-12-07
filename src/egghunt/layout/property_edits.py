@@ -23,6 +23,9 @@ EDITABLE_FIELDS = {
 # Fields that must be larger than zero.
 SIZE_FIELDS = {"thickness", "height", "width", "depth"}
 
+# Names used in messages, matching the labels in the editor's properties box.
+FIELD_LABELS = {"offset": "From wall start", "sill": "Sill height"}
+
 # Furniture keeps its size as one (width, depth, height) list.
 FURNITURE_SIZE_FIELDS = ("width", "depth", "height")
 
@@ -81,13 +84,14 @@ def read_numbers(kind: str, values: dict) -> dict[str, float]:
 
     numbers = {}
     for name, value in values.items():
+        label = FIELD_LABELS.get(name, name.capitalize())
         try:
             numbers[name] = float(value)
         except (TypeError, ValueError):
-            raise ValueError(f"{name.capitalize()} must be a number") from None
+            raise ValueError(f"{label} must be a number") from None
 
         if name in SIZE_FIELDS and numbers[name] <= 0:
-            raise ValueError(f"{name.capitalize()} must be more than 0")
+            raise ValueError(f"{label} must be more than 0")
 
     return numbers
 

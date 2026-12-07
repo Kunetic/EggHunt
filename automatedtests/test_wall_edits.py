@@ -66,7 +66,7 @@ def test_splitting_moves_openings_to_their_half(layout) -> None:
 
 
 def test_splitting_through_a_door_is_refused(layout) -> None:
-    with pytest.raises(ValueError, match="through door1"):
+    with pytest.raises(ValueError, match="can't connect through a door"):
         split_wall(layout, "w1", 0.9, 0.0)
 
 

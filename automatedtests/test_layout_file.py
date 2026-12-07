@@ -41,7 +41,7 @@ def test_opening_wider_than_its_wall_is_rejected(tmp_path: Path) -> None:
     openings = [{"id": "d1", "type": "door", "wall": "w1", "offset": 3.5, "width": 0.9, "height": 2.1, "sill": 0.0}]
     path = write_changed_room(tmp_path, {"openings": openings})
 
-    with pytest.raises(ValueError, match="does not fit"):
+    with pytest.raises(ValueError, match="doesn't fit along its wall"):
         load_layout(path)
 
 

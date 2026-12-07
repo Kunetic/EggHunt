@@ -38,7 +38,7 @@ def add_opening(layout: Layout, opening_type: str, x: float, y: float, snap_radi
     size = OPENING_DEFAULTS[opening_type]
     length = layout.wall_length(wall)
     if size["width"] > length:
-        raise ValueError(f"Wall {wall.id} is too short for a {opening_type}")
+        raise ValueError(f"This wall is too short for a {opening_type}")
     center = round(along / GRID_SIZE) * GRID_SIZE
     offset = min(max(center - size["width"] / 2, 0.0), length - size["width"])
 
