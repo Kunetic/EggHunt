@@ -265,8 +265,10 @@ body {
   width: 200px;
 }
 
-/* The layer that's not being edited is faded and can't be clicked. */
-.locked {
+/* The layer that's not being edited is faded and can't be clicked. Its parts are named too, since some parts
+   (like a volume's edge) set their own pointer-events, which would win over the group's. */
+g.locked,
+g.locked * {
   pointer-events: none;
 }
 
