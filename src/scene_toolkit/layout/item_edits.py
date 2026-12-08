@@ -14,7 +14,7 @@ from scene_toolkit.layout.wall_edits import delete_node, delete_wall, find_wall
 
 # Sizes of new doors and windows, in meters.
 OPENING_DEFAULTS = {
-    "door": {"width": 0.9, "height": 2.1, "sill": 0.0},
+    "door": {"width": 0.9, "height": 2.1, "sill": 0.0, "leaf": "start"},  # New doors come with a leaf.
     "window": {"width": 1.2, "height": 1.0, "sill": 0.9},
 }
 MIN_OPENING_WIDTH = 0.3
@@ -43,14 +43,16 @@ def add_opening(layout: Layout, opening_type: str, x: float, y: float, snap_radi
     wall, along = hit
 
     # Center the opening on the click, rounded to the grid, but keep it inside the wall.
-    size = OPENING_DEFAULTS[opening_type]
+    defaults = OPENING_DEFAULTS[opening_type]
     length = layout.wall_length(wall)
-    if size["width"] > length:
+    if defaults["width"] > length:
         raise ValueError(f"This wall is too short for a {opening_type}")
     center = round(along / GRID_SIZE) * GRID_SIZE
-    offset = min(max(center - size["width"] / 2, 0.0), length - size["width"])
+    offset = min(max(center - defaults["width"] / 2, 0.0), length - defaults["width"])
 
-    opening = Opening(id=layout.new_id(opening_type), type=opening_type, wall=wall.id, offset=round(offset, 6), **size)
+    opening = Opening(
+        id=layout.new_id(opening_type), type=opening_type, wall=wall.id, offset=round(offset, 6), **defaults
+    )
 
     return replace(layout, openings=[*layout.openings, opening])
 

@@ -8,6 +8,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from scene_toolkit.layout.item_edits import add_opening
 from scene_toolkit.layout.layout_file import Layout, check_layout, load_layout, save_layout
 from scene_toolkit.layout.property_edits import set_properties
 from scene_toolkit.scene.door_latches import find_door_latches, is_latched, update_latches
@@ -137,3 +138,12 @@ def test_leaf_is_a_door_property_and_saved(layout: Layout, tmp_path: Path) -> No
 
     save_layout(changed, tmp_path / "environment.json")
     assert load_layout(tmp_path / "environment.json") == changed
+
+
+def test_new_doors_come_with_a_leaf(layout: Layout) -> None:
+    wall = layout.walls[2]
+    start, end = layout.wall_ends(wall)
+    door = add_opening(layout, "door", (start.x + end.x) / 2, (start.y + end.y) / 2, 0.2).openings[-1]
+    window = add_opening(layout, "window", (start.x + end.x) / 2, (start.y + end.y) / 2, 0.2).openings[-1]
+
+    assert (door.leaf, window.leaf) == ("start", "none")
