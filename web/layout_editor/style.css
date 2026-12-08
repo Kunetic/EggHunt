@@ -255,7 +255,7 @@ body {
   width: 200px;
 }
 
-/* Items outside the active layer can't be clicked; a task's items are faded while the environment is edited. */
+/* The layer that's not being edited is faded and can't be clicked. */
 .locked {
   pointer-events: none;
 }

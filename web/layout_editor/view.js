@@ -1,6 +1,6 @@
 // Draws a layout in top view as SVG, and handles panning and zooming.
-// Items outside the active layer are faded and locked: they're shown, but can't be clicked.
-// So while a task is edited the environment is faded, and while the environment is edited the task is.
+// The environment and the shown task are drawn as two layers, the task on top. The layer that's not
+// being edited is faded and locked as a whole: it's shown, but can't be clicked.
 // World coordinates are meters with y pointing up.
 // Screen coordinates are pixels inside the SVG with y pointing down.
 
@@ -18,6 +18,7 @@ const OBJECT_DOT_RADIUS = 4; // Pixels; a dot at each object's origin, so even a
 export class PlanView {
   constructor(svg) {
     this.svg = svg;
+    this.target = svg; // Where new elements go: the drawing itself, or one of its layer groups.
     this.scale = 80;
     this.offsetX = 0;
     this.offsetY = 0;
@@ -82,18 +83,32 @@ export class PlanView {
     this.editingTask = editingTask;
     const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
 
+    this.target = this.svg;
     this.drawGrid();
     const objects = layout.objects.toSorted((first, second) => first.pose.z - second.pose.z);
-    objects.forEach((item) => this.drawObjectOutline(item, selection));
+    const environmentObjects = objects.filter((item) => item.part !== "task");
+    const taskObjects = objects.filter((item) => item.part === "task");
+
+    // The environment layer.
+    this.target = this.addLayer(false);
+    environmentObjects.forEach((item) => this.drawObjectOutline(item, selection));
     layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
-    objects.forEach((item) => this.drawObjectTie(item, selection));
-    objects.forEach((item) => this.drawObjectDot(item, selection));
+    environmentObjects.forEach((item) => this.drawObjectDot(item, selection));
+    const marked = markedNodes(layout.walls, selection);
+    layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), marked.has(node.id)));
+
+    // The task layer on top.
+    this.target = this.addLayer(true);
+    taskObjects.forEach((item) => this.drawObjectOutline(item, selection));
+    taskObjects.forEach((item) => this.drawObjectDot(item, selection));
     if (layout.robot_start) {
       this.drawRobotStart(layout.robot_start, selection);
     }
-    const marked = markedNodes(layout.walls, selection);
-    layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), marked.has(node.id)));
+
+    // The selected item's tie line and turning handle go on top of both layers.
+    this.target = this.svg;
+    objects.forEach((item) => this.drawObjectTie(item, selection));
     this.drawRotateHandle(layout, selection);
 
     if (previewLine) {
@@ -129,7 +144,7 @@ export class PlanView {
     this.addElement("line", {
       x1, y1, x2, y2,
       "stroke-width": Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS),
-      class: this.layered(classes("wall", wall.id === selection), false),
+      class: classes("wall", wall.id === selection),
       "data-kind": "wall",
       "data-id": wall.id,
     });
@@ -154,7 +169,7 @@ export class PlanView {
     this.addElement("line", {
       x1, y1, x2, y2,
       "stroke-width": wallPixels + 2,
-      class: this.layered(classes(`opening ${opening.type}`, opening.id === selection), false),
+      class: classes(`opening ${opening.type}`, opening.id === selection),
       "data-kind": "opening",
       "data-id": opening.id,
     });
@@ -191,7 +206,7 @@ export class PlanView {
 
     this.addElement("polygon", {
       points: points.join(" "),
-      class: this.layered(objectClasses("object", item, selection), item.part === "task"),
+      class: objectClasses("object", item, selection),
       "data-kind": "object",
       "data-id": item.id,
     });
@@ -217,7 +232,7 @@ export class PlanView {
       cx: centerX,
       cy: centerY,
       r: OBJECT_DOT_RADIUS,
-      class: this.layered(objectClasses("object-dot", item, selection), item.part === "task"),
+      class: objectClasses("object-dot", item, selection),
       "data-kind": "object",
       "data-id": item.id,
     });
@@ -234,11 +249,11 @@ export class PlanView {
       cx: centerX,
       cy: centerY,
       r: ROBOT_RADIUS * this.scale,
-      class: this.layered(classes("robot", selection === "robot"), true),
+      class: classes("robot", selection === "robot"),
       "data-kind": "robot",
       "data-id": "robot",
     });
-    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: this.layered("robot-heading", true) });
+    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: "robot-heading" });
   }
 
   // Draw a handle for turning the selected object or the robot's start spot:
@@ -289,7 +304,7 @@ export class PlanView {
       y: centerY - size / 2,
       width: size,
       height: size,
-      class: this.layered(classes("node", marked), false),
+      class: classes("node", marked),
       "data-kind": "node",
       "data-id": node.id,
     });
@@ -303,9 +318,16 @@ export class PlanView {
     this.addElement("line", { x1, y1, x2, y2, class: "preview" });
   }
 
-  // Add the layer classes to an item's classes: "faded locked" when it's outside the active layer.
-  layered(base, inTask) {
-    return inTask === this.editingTask ? base : `${base} faded locked`;
+  // Add a group for the environment's or the task's layer; it's faded and locked when it's not being edited.
+  // Fading the group as a whole keeps overlapping parts, like wall ends under a corner node, from looking darker.
+  addLayer(inTask) {
+    const group = document.createElementNS(SVG_NS, "g");
+    if (inTask !== this.editingTask) {
+      group.setAttribute("class", "faded locked");
+    }
+    this.svg.appendChild(group);
+
+    return group;
   }
 
   // Create an SVG element with the given attributes and add it to the drawing.
@@ -314,7 +336,7 @@ export class PlanView {
     for (const [name, value] of Object.entries(attributes)) {
       element.setAttribute(name, value);
     }
-    this.svg.appendChild(element);
+    this.target.appendChild(element);
 
     return element;
   }
