@@ -23,10 +23,12 @@ export function previewLayout(layout, item, startWorld, cursor) {
     return changedObjects(layout, item.id, (thing) => shiftedObject(thing, deltaX, deltaY));
   }
 
-  // A dragged volume shows only its box; what it spawns is worked out again when it's dropped.
-  if (item.kind === "volume") {
+  // A dragged or resized volume shows only its box; what it spawns is worked out again when it's dropped.
+  if (item.kind === "volume" || item.kind === "volume-corner") {
     const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
-    const volumes = layout.volumes.map((volume) => (volume.id === item.id ? shiftedVolume(volume, deltaX, deltaY) : volume));
+    const change = (volume) =>
+      item.kind === "volume" ? shiftedVolume(volume, deltaX, deltaY) : resizedVolume(volume, Number(item.end), cursor);
+    const volumes = layout.volumes.map((volume) => (volume.id === item.id ? change(volume) : volume));
     const spawned = layout.spawned.filter((thing) => thing.volume !== item.id);
     return { ...layout, volumes, spawned };
   }
@@ -107,6 +109,32 @@ function restingOn(objects, id) {
 function shiftedVolume(volume, deltaX, deltaY) {
   return { ...volume, outline: volume.outline.map(([x, y]) => [x + deltaX, y + deltaY]) };
 }
+
+// Return a volume with one corner of its outline dragged to the mouse, and the opposite corner left in place.
+// The box stays turned the way it was, so the mouse is measured along the volume's own width and depth.
+function resizedVolume(volume, corner, cursor) {
+  const fixed = volume.outline[(corner + 2) % 4];
+  const [cos, sin] = [Math.cos(volume.yaw), Math.sin(volume.yaw)];
+  const [offsetX, offsetY] = [cursor[0] - fixed[0], cursor[1] - fixed[1]];
+  const along = offsetX * cos + offsetY * sin;
+  const across = -offsetX * sin + offsetY * cos;
+  const at = (a, b) => [fixed[0] + a * cos - b * sin, fixed[1] + a * sin + b * cos];
+
+  // Keep the corners in their order, so the handles stay on the same corners: a corner on the fixed corner's
+  // side of the width keeps its place along the width, and the same goes for the depth.
+  const [fixedX, fixedY] = CORNER_SIGNS[(corner + 2) % 4];
+  const outline = CORNER_SIGNS.map(([x, y]) => at(x === fixedX ? 0 : along, y === fixedY ? 0 : across));
+
+  return { ...volume, outline };
+}
+
+// Which way each outline corner lies from a volume's middle, along its width and its depth, as the server sends them.
+const CORNER_SIGNS = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
 
 // Return an object shifted by a distance in meters, outline and all.
 function shiftedObject(thing, deltaX, deltaY) {

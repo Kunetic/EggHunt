@@ -2,7 +2,7 @@
 
 Like objects, a volume lives either in the layout or in the task, and edits only change the active layer.
 A volume is made by dragging a box on the floor, or by filling one of an object's slots.
-It's moved, turned and resized like an object, can be attached to another kind of thing,
+It's moved and turned like an object, resized by dragging a corner, can be attached to another kind of thing,
 and its rules are changed in the properties box. Reseeding picks a new seed for the active layer,
 so its volumes spawn something new; it's an edit, so undo brings back the seed before.
 Every function returns a new stage; the old one is left unchanged.
@@ -12,6 +12,8 @@ import json
 import math
 import random
 from dataclasses import replace
+
+import numpy as np
 
 from scene_toolkit.editor.editor_session import Document
 from scene_toolkit.editor.object_edits import LAYOUT_PART, TASK_PART, Stage, all_objects, object_poses, used_item_ids
@@ -51,6 +53,9 @@ ANCHOR_FIELDS = {
     ObjectAnchor: {"x", "y", "rotation"},
 }
 SIZE_FIELDS = ("width", "depth", "height")
+
+# Which way each outline corner lies from the volume's middle, along its width and its depth.
+CORNER_SIGNS = {0: (-1, -1), 1: (1, -1), 2: (1, 1), 3: (-1, 1)}
 
 
 def volume_part(stage: Stage, volume_id: str) -> str | None:
@@ -146,6 +151,56 @@ def move_volume(stage: Stage, catalog: PrefabCatalog, volume_id: str, delta: tup
         anchor = replace(anchor, x=round(anchor.x + shift_x, 6), y=round(anchor.y + shift_y, 6))
 
     return replace_volume(stage, replace(volume, anchor=anchor))
+
+
+def resize_volume(
+    stage: Stage, catalog: PrefabCatalog, volume_id: str, corner: int, point: tuple[float, float]
+) -> Stage:
+    """Drag one corner of a volume's box to a point, keeping the opposite corner where it is.
+
+    Corners are numbered like the outline the editor gets: 0 at the volume's own back left, then around.
+    Width and depth snap to whole grid steps. A volume that filled its slot gets its own size.
+    """
+
+    volume = find_volume(stage, volume_id)
+    box = volume_world_box(stage, catalog, volume)
+    sign_x, sign_y = CORNER_SIGNS[corner]
+    half_x, half_y, half_z = box.half_size
+
+    # Work in the volume's own frame, from the corner that stays put.
+    fixed = (-sign_x * half_x, -sign_y * half_y)
+    local = rotate(point[0] - box.center[0], point[1] - box.center[1], -box.yaw)
+    width = max(GRID_SIZE, snap_to_grid(abs(local[0] - fixed[0])))
+    depth = max(GRID_SIZE, snap_to_grid(abs(local[1] - fixed[1])))
+    middle = rotate(fixed[0] + sign_x * width / 2, fixed[1] + sign_y * depth / 2, box.yaw)
+    center = (box.center[0] + middle[0], box.center[1] + middle[1])
+
+    resized = replace(volume, size=(round(width, 6), round(depth, 6), round(2 * half_z, 6)))
+    return replace_volume(stage, replace(resized, anchor=anchor_at(stage, catalog, resized, center)))
+
+
+def anchor_at(stage: Stage, catalog: PrefabCatalog, volume: Volume, center: tuple[float, float]) -> Anchor:
+    """Return the volume's anchor moved so the volume's middle is at a spot, keeping what it's attached to."""
+
+    anchor = volume.anchor
+    x, y = round(center[0], 6), round(center[1], 6)
+    if isinstance(anchor, WallAnchor):
+        wall = next(wall for wall in stage.layout.walls if wall.id == anchor.wall)
+        start, _ = stage.layout.wall_ends(wall)
+        along_x, along_y = wall_direction(stage.layout, wall.id)
+        return replace(anchor, along=round((x - start.x) * along_x + (y - start.y) * along_y, 6))
+    if not isinstance(anchor, ObjectAnchor):
+        return replace(anchor, x=x, y=y)
+
+    host = next(item for item in all_objects(stage) if item.id == anchor.object)
+    pose = object_poses(stage, catalog)[host.id]
+    if anchor.slot is None:
+        local_x, local_y = rotate(x - pose.x, y - pose.y, -pose.yaw)
+    else:
+        slot = catalog.describe(host.prefab, host.params).slots[anchor.slot].placed((pose.x, pose.y, pose.z), pose.yaw)
+        local_x, local_y = (slot.rotation.T @ (np.array([x, y, slot.center[2]]) - slot.center))[:2]
+
+    return replace(anchor, x=round(float(local_x), 6), y=round(float(local_y), 6))
 
 
 def rotate_volume(stage: Stage, volume_id: str, rotation: float) -> Stage:

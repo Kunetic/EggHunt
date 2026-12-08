@@ -72,19 +72,19 @@ export function propertyFields(layout, id) {
   return [field("x", "X", start.x, "m"), field("y", "Y", start.y, "m"), field("rotation", "Rotation", start.rotation, "°")];
 }
 
-// What an object can be attached to, as [kind, label] pairs for the "Attached to" list.
+// What an object or volume can be anchored to, as [kind, label] pairs for the Anchor list.
 const ANCHOR_CHOICES = [
+  ["free", "None (free)"],
   ["floor", "Floor"],
   ["wall", "Wall"],
   ["ceiling", "Ceiling"],
   ["object", "Object"],
-  ["free", "Nothing (free)"],
 ];
 
 // Return an object's fields: what it's attached to, where it is relative to that, then its prefab's settings.
 // Settings can be any JSON value, like 3 drawers or a [width, depth, height] size, so they're edited as text.
 function objectFields(item) {
-  const fields = [{ ...field("anchor_kind", "Attached to", item.anchor_kind, ""), choices: ANCHOR_CHOICES }];
+  const fields = [{ ...field("anchor_kind", "Anchor", item.anchor_kind, ""), choices: ANCHOR_CHOICES }];
   fields.push(...anchorFields(item.anchor_kind, item.anchor));
 
   const settings = Object.entries(item.params).map(([name, value]) => ({
@@ -101,7 +101,7 @@ function objectFields(item) {
 function volumeFields(volume) {
   const [width, depth, height] = volume.size ?? volume.slot_size;
   const fields = [
-    { ...field("anchor_kind", "Attached to", volume.anchor_kind, ""), choices: ANCHOR_CHOICES },
+    { ...field("anchor_kind", "Anchor", volume.anchor_kind, ""), choices: ANCHOR_CHOICES },
     ...anchorFields(volume.anchor_kind, volume.anchor).map(asBottom),
     field("width", "Width", width, "m"),
     field("depth", "Depth", depth, "m"),
@@ -111,10 +111,6 @@ function volumeFields(volume) {
     field("spacing", "Spacing", volume.spacing, "m"),
     { ...field("random_turn", "Random turn", String(volume.random_turn), ""), choices: YES_NO },
   ];
-  if (volume.left_out) {
-    fields.push(readOnly("left_out", "Didn't fit", `${volume.left_out} objects`));
-  }
-
   return fields;
 }
 

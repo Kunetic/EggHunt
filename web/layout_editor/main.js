@@ -12,7 +12,8 @@
 //   Object: click to put down an object of the chosen prefab, in the active layer.
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 //   Volume: drag out a box on the floor to make a volume in the active layer, then fill in its rules
-//           in its properties. A volume is moved by dragging its edge or its name.
+//           in its properties. A volume is moved by dragging its edge or its name, and resized by dragging
+//           the corner handles of a selected volume.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 // The Layer button (layers.js) picks what's edited: the environment, or one of its tasks.
@@ -32,7 +33,7 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate", "volume"];
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate", "volume", "volume-corner"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door", volume: "Volume" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door", v: "volume" };
 const STRUCTURE_MODES = ["wall", "window", "door"]; // Create modes for the environment layer only.
@@ -229,6 +230,8 @@ async function finishDrag(gesture, world) {
     await runAction("move_node", { node: id, point: world, snap_radius: snapRadius() });
   } else if (kind === "wall") {
     await runAction("move_wall", { wall: id, delta: dragDistance(gesture, world) });
+  } else if (kind === "volume-corner") {
+    await runAction("resize_volume", { id, corner: Number(gesture.item.end), point: world });
   } else if (kind === "object" || kind === "robot" || kind === "volume") {
     await runAction("move_item", { id, delta: dragDistance(gesture, world), snap_radius: snapRadius() });
   } else if (kind === "rotate" && id === "robot") {

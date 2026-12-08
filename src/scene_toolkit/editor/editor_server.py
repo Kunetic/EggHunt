@@ -142,6 +142,18 @@ def edit_fill_slot(stage: Stage, params: dict, catalog: PrefabCatalog, layer: st
     return stage, {"ids": ids, "id": ids[0] if ids else None}
 
 
+def edit_resize_volume(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+    """Drag a corner of a volume in the active layer to a point."""
+
+    part = volume_edits.volume_part(stage, params["id"])
+    if part is None:
+        raise ValueError(f"Unknown volume {params['id']}")
+    check_layer(layer, TASK_LAYER if part == object_edits.TASK_PART else ENVIRONMENT_LAYER)
+    stage = volume_edits.resize_volume(stage, catalog, params["id"], int(params["corner"]), tuple(params["point"]))
+
+    return stage, {}
+
+
 def edit_reseed(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
     """Pick a new seed for the active layer's volumes."""
 
@@ -171,6 +183,7 @@ EDITS: dict[str, Edit] = {
     "add_volume": edit_add_volume,
     "fill_slot": edit_fill_slot,
     "reseed": edit_reseed,
+    "resize_volume": edit_resize_volume,
     "move_item": item_edit(
         None,
         lambda stage, p, catalog: object_edits.move_object(

@@ -17,6 +17,7 @@ from scene_toolkit.editor.volume_edits import (
     keep_volume_anchors,
     move_volume,
     reseed,
+    resize_volume,
     rotate_volume,
     set_volume_anchor,
     set_volume_properties,
@@ -211,3 +212,21 @@ def test_a_wall_volumes_bottom_and_height_are_set_apart(stage, catalog) -> None:
 
     assert volume.anchor.height == 1.2
     assert volume.size[2] == 0.4
+
+
+def test_dragging_a_corner_resizes_and_keeps_the_opposite_corner(stage, catalog) -> None:
+    stage, volume_id = add_volume(stage, catalog, (0.5, 0.5), (1.5, 1.5), LAYOUT_PART)
+    stage = resize_volume(stage, catalog, volume_id, 1, (2.03, 0.18))  # Bottom right, out and down.
+    volume = find_volume(stage, volume_id)
+
+    assert volume.size == (1.5, 1.3, 0.5)
+    assert volume.anchor == FloorAnchor(1.25, 0.85, 0)  # Its top-left corner stays at (0.5, 1.5).
+
+
+def test_resizing_a_slot_volume_gives_it_its_own_size_on_the_slot(stage, catalog) -> None:
+    stage, volume_id = fill_slot(stage, catalog, "table1", "top", TASK_PART)
+    stage = resize_volume(stage, catalog, volume_id, 1, (2.0, 3.5))  # Drag the bottom right corner to the middle.
+    volume = find_volume(stage, volume_id)
+
+    assert volume.size[:2] == (0.6, 0.4)
+    assert (volume.anchor.x, volume.anchor.y) == pytest.approx((-0.3, 0.2))

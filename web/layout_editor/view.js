@@ -15,6 +15,10 @@ const ROTATE_LENGTH = 40; // Pixels from the start of the line to the handle's c
 const ROTATE_RADIUS = 6; // Pixels.
 const OBJECT_DOT_RADIUS = 4; // Pixels; a dot at each object's origin, so even an egg can be grabbed.
 
+// A selected volume's handles: on its outline's corners 3 and 1, its top left and bottom right when it isn't turned.
+const VOLUME_HANDLE_CORNERS = [3, 1];
+const VOLUME_HANDLE_PIXELS = 10;
+
 export class PlanView {
   constructor(svg) {
     this.svg = svg;
@@ -139,6 +143,7 @@ export class PlanView {
 
   // Draw a volume as a dashed box with its name in a corner.
   // Only its edge and its name can be clicked, so the objects inside it can still be picked.
+  // A selected volume gets handles at its top-left and bottom-right corners for changing its size.
   drawVolume(volume, selection) {
     const points = volume.outline.map(([x, y]) => this.toScreen(x, y).join(",")).join(" ");
     const handle = { "data-kind": "volume", "data-id": volume.id };
@@ -149,7 +154,28 @@ export class PlanView {
 
     const [x, y] = this.toScreen(...topLeftCorner(volume.outline));
     const label = this.addElement("text", { x: x + 4, y: y + 14, class: `volume-label${selected}`, ...handle });
-    label.textContent = volume.left_out ? `${volume.id} (${volume.left_out} didn't fit)` : volume.id;
+    label.textContent = volume.id;
+
+    if (volume.id === selection) {
+      VOLUME_HANDLE_CORNERS.forEach((corner) => this.drawVolumeHandle(volume, corner));
+    }
+  }
+
+  // Draw a white square with a blue outline on one corner of a selected volume, to drag it bigger or smaller.
+  drawVolumeHandle(volume, corner) {
+    const [x, y] = this.toScreen(...volume.outline[corner]);
+
+    this.addElement("rect", {
+      x: x - VOLUME_HANDLE_PIXELS / 2,
+      y: y - VOLUME_HANDLE_PIXELS / 2,
+      width: VOLUME_HANDLE_PIXELS,
+      height: VOLUME_HANDLE_PIXELS,
+      class: "opening-handle",
+      style: "cursor: nwse-resize",
+      "data-kind": "volume-corner",
+      "data-id": volume.id,
+      "data-end": corner,
+    });
   }
 
   // Draw the dashed box of a volume being dragged out, between two corners in world meters.
