@@ -131,28 +131,33 @@ body {
   right: 0;
 }
 
-/* The layer switcher: two buttons joined into one control. */
-.layer-switch {
+/* The Layer button shows the active layer; wide enough that switching layers doesn't shift the toolbar. */
+#layers {
   display: flex;
-}
-
-.layer-switch button {
-  padding: 4px 12px;
-  border: 1px solid #555;
-  background: #3a3c42;
-  color: #ddd;
-  cursor: pointer;
-}
-
-#layer-environment {
-  border-radius: 4px 0 0 4px;
-}
-
-#layer-task {
-  display: flex;
+  justify-content: space-between;
   gap: 8px;
-  border-left: none;
-  border-radius: 0 4px 4px 0;
+  min-width: 200px;
+}
+
+/* A row in the layer menu: the layer's entry, and for the task layer a ▸ button that opens the task menu. */
+.layer-row {
+  position: relative;
+  display: flex;
+}
+
+.layer-row > button:first-child {
+  flex-grow: 1;
+}
+
+.drop-box.menu .layer-row > button.more {
+  padding: 4px 8px;
+}
+
+/* The task menu hangs to the right of the task row. */
+.menu.task-menu {
+  top: -4px;
+  left: calc(100% + 8px);
+  min-width: 160px;
 }
 
 /* Menus below toolbar buttons leave room on the left for a mark at the picked entry, like the shown task. */

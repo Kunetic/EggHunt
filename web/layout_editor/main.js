@@ -21,7 +21,7 @@ import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
 import { connectFileMenu, showFileName } from "./file_menu.js";
-import { connectLayers, showLayers } from "./layers.js";
+import { connectLayers, showLayers, toggleLayer } from "./layers.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
 import { closePopup, isPopupOpen } from "./popups.js";
 import { PlanView } from "./view.js";
@@ -305,6 +305,8 @@ function onKeyDown(event) {
   } else if (withControl && key === "y") {
     event.preventDefault();
     runAction("redo");
+  } else if (!withControl && key === "l") {
+    toggleLayer();
   } else if (!withControl && SHORTCUTS[key]) {
     setMode(SHORTCUTS[key]);
   }
