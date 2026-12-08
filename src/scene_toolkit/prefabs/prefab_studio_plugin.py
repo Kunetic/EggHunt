@@ -22,6 +22,7 @@ from scene_toolkit.prefabs.procedural_prefab import load_procedural_prefab
 
 FLOOR_HALF_SIZE = 3.0  # Meters from the middle to the floor's edge.
 FLOOR_COLOR = [0.5, 0.5, 0.5, 1.0]
+MAIN_LIGHT_DIRECTION = [0.4, 0.6, -0.8]  # Shining from the front-left (prefabs face -y), down at a slant.
 
 
 class PrefabScenePlugin(plugin.SimPlugin):
@@ -62,7 +63,11 @@ def build_prefab_scene(path: Path) -> mujoco.MjSpec:
 
     floor_size = [FLOOR_HALF_SIZE, FLOOR_HALF_SIZE, 0.1]
     scene.worldbody.add_geom(name="floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=floor_size, rgba=FLOOR_COLOR)
-    scene.worldbody.add_light(pos=[0, 0, 4], dir=[0, 0, -1], type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL)
+    # A soft light from straight above, and a main light from the front-left, high up.
+    # Only the main light casts shadows, so they fall to the side and read as shadows.
+    directional = mujoco.mjtLightType.mjLIGHT_DIRECTIONAL
+    scene.worldbody.add_light(pos=[0, 0, 4], dir=[0, 0, -1], type=directional, diffuse=[0.4] * 3, castshadow=False)
+    scene.worldbody.add_light(pos=[-2, -3, 4], dir=MAIN_LIGHT_DIRECTION, type=directional, diffuse=[0.6] * 3)
     place_prefab(scene, load_prefab(path), path.stem, (0.0, 0.0, 0.0), 0.0)
 
     return scene
