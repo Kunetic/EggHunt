@@ -230,3 +230,12 @@ def test_resizing_a_slot_volume_gives_it_its_own_size_on_the_slot(stage, catalog
 
     assert volume.size[:2] == (0.6, 0.4)
     assert (volume.anchor.x, volume.anchor.y) == pytest.approx((-0.3, 0.2))
+
+
+def test_dragging_the_top_right_corner_keeps_the_bottom_left(stage, catalog) -> None:
+    stage, volume_id = add_volume(stage, catalog, (0.5, 0.5), (1.5, 1.5), LAYOUT_PART)
+    stage = resize_volume(stage, catalog, volume_id, 2, (1.0, 2.0))
+    volume = find_volume(stage, volume_id)
+
+    assert volume.size[:2] == (0.5, 1.5)
+    assert volume.anchor == FloorAnchor(0.75, 1.25, 0)  # Its bottom-left corner stays at (0.5, 0.5).

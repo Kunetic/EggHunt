@@ -15,8 +15,10 @@ const ROTATE_LENGTH = 40; // Pixels from the start of the line to the handle's c
 const ROTATE_RADIUS = 6; // Pixels.
 const OBJECT_DOT_RADIUS = 4; // Pixels; a dot at each object's origin, so even an egg can be grabbed.
 
-// A selected volume's handles: on its outline's corners 3 and 1, its top left and bottom right when it isn't turned.
-const VOLUME_HANDLE_CORNERS = [3, 1];
+// A selected volume gets a handle on each of its outline's four corners. Corners 1 and 3 lie bottom right and top left
+// when the volume isn't turned, so their resize cursor runs that way; corners 0 and 2 get the other diagonal.
+const VOLUME_HANDLE_CORNERS = [0, 1, 2, 3];
+const VOLUME_HANDLE_CURSORS = ["nesw-resize", "nwse-resize", "nesw-resize", "nwse-resize"];
 const VOLUME_HANDLE_PIXELS = 10;
 
 export class PlanView {
@@ -143,7 +145,7 @@ export class PlanView {
 
   // Draw a volume as a dashed box with its name in a corner.
   // Only its edge and its name can be clicked, so the objects inside it can still be picked.
-  // A selected volume gets handles at its top-left and bottom-right corners for changing its size.
+  // A selected volume gets handles at its four corners for changing its size.
   drawVolume(volume, selection) {
     const points = volume.outline.map(([x, y]) => this.toScreen(x, y).join(",")).join(" ");
     const handle = { "data-kind": "volume", "data-id": volume.id };
@@ -171,7 +173,7 @@ export class PlanView {
       width: VOLUME_HANDLE_PIXELS,
       height: VOLUME_HANDLE_PIXELS,
       class: "opening-handle",
-      style: "cursor: nwse-resize",
+      style: `cursor: ${VOLUME_HANDLE_CURSORS[corner]}`,
       "data-kind": "volume-corner",
       "data-id": volume.id,
       "data-end": corner,

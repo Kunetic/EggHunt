@@ -13,7 +13,7 @@
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 //   Volume: drag out a box on the floor to make a volume in the active layer, then fill in its rules
 //           in its properties. A volume is moved by dragging its edge or its name, and resized by dragging
-//           the corner handles of a selected volume.
+//           any of the four corner handles of a selected volume.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 // The Layer button (layers.js) picks what's edited: the environment, or one of its tasks.
