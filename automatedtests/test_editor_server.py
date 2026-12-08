@@ -267,3 +267,33 @@ def test_without_a_runner_tasks_cant_be_run(task_url: str) -> None:
 
     assert status == 400
     assert not body["run"]["available"]
+
+
+def test_volumes_are_added_in_the_active_layer_and_described(task_url: str) -> None:
+    status, body = post(f"{task_url}/api/fill_slot", {"object": "table1", "slot": "top"})
+
+    assert status == 200
+    assert body["result"]["id"] == "volume1"
+    assert [volume["part"] for volume in body["volumes"]] == ["task"]
+    assert body["task"]["volumes"][0]["id"] == "volume1"
+    assert all(item["volume"] == "volume1" for item in body["spawned"])
+
+
+def test_task_volumes_are_locked_in_the_environment_layer(task_url: str) -> None:
+    post(f"{task_url}/api/add_volume", {"start": [0.5, 0.5], "end": [1.5, 1.5]})
+    post(f"{task_url}/api/set_layer", {"layer": "environment"})
+
+    status, body = post(f"{task_url}/api/move_item", {"id": "volume1", "delta": [0.5, 0.0]})
+
+    assert status == 400
+    assert "switch to the task's layer" in body["error"]
+
+
+def test_reseeding_can_be_undone(task_url: str) -> None:
+    _, body = post(f"{task_url}/api/reseed", {})
+    new_seed = body["seeds"]["task"]
+    _, undone = post(f"{task_url}/api/undo", {})
+
+    assert body["can_undo"]
+    assert undone["seeds"]["task"] == 0
+    assert new_seed == body["task"]["seed"]

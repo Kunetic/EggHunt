@@ -14,7 +14,7 @@ from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from scene_toolkit.editor import object_edits
+from scene_toolkit.editor import object_edits, volume_edits
 from scene_toolkit.editor.editor_session import ENVIRONMENT_LAYER, TASK_LAYER, EditorSession
 from scene_toolkit.editor.object_edits import Stage
 from scene_toolkit.editor.task_runner import TaskRunner
@@ -52,11 +52,12 @@ def item_edit(
     change_layout: Callable[[Layout, dict], Layout] | None,
     change_object: ObjectChange,
     change_task: Callable[[Task, dict], Task],
+    change_volume: ObjectChange | None = None,
 ) -> Edit:
     """Make an edit of one item by id, sent to the right place by what the id belongs to.
 
-    The robot's start changes in the task, an object wherever it lives, and anything else in the layout.
-    Without a layout change, ids of walls and such are refused as unknown objects.
+    The robot's start changes in the task, an object or a volume wherever it lives, and anything else
+    in the layout. Without a layout change, ids of walls and such are refused as unknown objects.
     Items outside the active layer are refused.
     """
 
@@ -67,6 +68,11 @@ def item_edit(
                 raise ValueError("Pick a task to edit the robot's start")
             check_layer(layer, TASK_LAYER)
             return replace(stage, task=change_task(stage.task, params)), {}
+
+        volume_part = volume_edits.volume_part(stage, item_id)
+        if volume_part and change_volume:
+            check_layer(layer, TASK_LAYER if volume_part == object_edits.TASK_PART else ENVIRONMENT_LAYER)
+            return change_volume(stage, params, catalog), {}
 
         part = object_edits.object_part(stage, item_id)
         if part or change_layout is None:
@@ -95,14 +101,51 @@ def edit_add_wall(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str
     return replace(stage, layout=layout), {"end_node": end_node}
 
 
+def active_part(layer: str) -> str:
+    """Return the part new things go in for a layer: the layout's, or the task's."""
+
+    return object_edits.TASK_PART if layer == TASK_LAYER else object_edits.LAYOUT_PART
+
+
 def edit_add_object(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
     """Put down a new object in the active layer; its id is returned so the editor can select it."""
 
-    part = object_edits.TASK_PART if layer == TASK_LAYER else object_edits.LAYOUT_PART
     point = tuple(params["point"])
-    stage, object_id = object_edits.add_object(stage, catalog, params["prefab"], point, params["snap_radius"], part)
+    stage, object_id = object_edits.add_object(
+        stage, catalog, params["prefab"], point, params["snap_radius"], active_part(layer)
+    )
 
     return stage, {"id": object_id}
+
+
+def edit_add_volume(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+    """Add a volume on the floor between two corners, in the active layer; its id is returned to select it."""
+
+    corner, other = tuple(params["start"]), tuple(params["end"])
+    stage, volume_id = volume_edits.add_volume(stage, catalog, corner, other, active_part(layer))
+
+    return stage, {"id": volume_id}
+
+
+def edit_fill_slot(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+    """Add volumes that fill an object's slots, in the active layer; their ids are returned.
+
+    The slot can be one name, or a list of names to fill several slots at once, like every shelf.
+    """
+
+    slots = params["slot"] if isinstance(params["slot"], list) else [params["slot"]]
+    ids = []
+    for slot in slots:
+        stage, volume_id = volume_edits.fill_slot(stage, catalog, params["object"], slot, active_part(layer))
+        ids.append(volume_id)
+
+    return stage, {"ids": ids, "id": ids[0] if ids else None}
+
+
+def edit_reseed(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+    """Pick a new seed for the active layer's volumes."""
+
+    return volume_edits.reseed(stage, active_part(layer)), {}
 
 
 def refuse_deleting_task_item(task: Task, params: dict) -> Task:
@@ -125,32 +168,40 @@ EDITS: dict[str, Edit] = {
     "move_opening": layout_edit(lambda layout, p: move_opening(layout, p["id"], p["offset"])),
     "resize_opening": layout_edit(lambda layout, p: resize_opening(layout, p["id"], p["near"], p["far"])),
     "add_object": edit_add_object,
+    "add_volume": edit_add_volume,
+    "fill_slot": edit_fill_slot,
+    "reseed": edit_reseed,
     "move_item": item_edit(
         None,
         lambda stage, p, catalog: object_edits.move_object(
             stage, catalog, p["id"], tuple(p["delta"]), p.get("snap_radius", 0.0)
         ),
         lambda task, p: move_task_item(task, p["id"], *p["delta"]),
+        lambda stage, p, catalog: volume_edits.move_volume(stage, catalog, p["id"], tuple(p["delta"])),
     ),
     "rotate_item": item_edit(
         None,
         lambda stage, p, catalog: object_edits.rotate_object(stage, p["id"], p["rotation"]),
         lambda task, p: rotate_task_item(task, p["id"], p["rotation"]),
+        lambda stage, p, catalog: volume_edits.rotate_volume(stage, p["id"], p["rotation"]),
     ),
     "set_properties": item_edit(
         lambda layout, p: set_properties(layout, p["id"], p["values"]),
         lambda stage, p, catalog: object_edits.set_object_properties(stage, catalog, p["id"], p["values"]),
         lambda task, p: set_task_properties(task, p["id"], p["values"]),
+        lambda stage, p, catalog: volume_edits.set_volume_properties(stage, catalog, p["id"], p["values"]),
     ),
     "set_anchor": item_edit(
         None,
         lambda stage, p, catalog: object_edits.set_object_anchor(stage, catalog, p["id"], p["kind"]),
         refuse_anchoring_task_item,
+        lambda stage, p, catalog: volume_edits.set_volume_anchor(stage, catalog, p["id"], p["kind"]),
     ),
     "delete": item_edit(
         lambda layout, p: delete_item(layout, p["id"]),
         lambda stage, p, catalog: object_edits.delete_object(stage, p["id"]),
         refuse_deleting_task_item,
+        lambda stage, p, catalog: volume_edits.delete_volume(stage, p["id"]),
     ),
 }
 
@@ -310,7 +361,8 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         try:
             stage, result = edit(object_edits.stage_of(before, session.shown_task), params, catalog, session.layer)
             after = object_edits.with_stage(before, session.shown_task, stage)
-            session.commit(object_edits.keep_anchors(before, after, catalog))
+            kept = object_edits.keep_anchors(before, after, catalog)
+            session.commit(volume_edits.keep_volume_anchors(before, kept, catalog))
         except (ValueError, KeyError, TypeError) as error:
             self.send_json(400, {**self.session_state(), "error": str(error)})
             return
@@ -318,7 +370,8 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, {**self.session_state(), "result": result})
 
     def session_state(self) -> dict:
-        """Return the environment's layout, the shown task, where their objects stand, the layers,
+        """Return the environment's layout, the shown task, where their objects stand, their volumes and what
+        those spawned, the layers,
         the open environment, how the latest run of a task is doing, and whether undo and redo are possible.
 
         The task is None when no task is shown. The environment's name is None until it's saved.
@@ -332,6 +385,7 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             "layout": layout_to_dict(session.layout),
             "task": task_to_dict(session.task) if session.task else None,
             "objects": object_edits.describe_objects(stage, self.server.catalog),
+            **volume_edits.describe_volumes(stage, self.server.catalog),
             "layers": {
                 "active": session.layer,
                 "task": session.shown_task,
