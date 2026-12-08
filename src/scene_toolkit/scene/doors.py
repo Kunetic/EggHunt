@@ -50,6 +50,10 @@ LEVER_PRELOAD = -0.3  # Radians; the spring's rest angle lies past the stop, so 
 LEVER_DAMPING = 0.02  # Newton meter seconds per radian.
 METAL_DENSITY = 2700.0  # Kilograms per cubic meter; aluminium, so the lever's weight doesn't beat its spring.
 ROSE_RADIUS = 0.026  # Meters; the round plate under the lever on each face.
+ROSE_THICKNESS = 0.008  # Meters.
+LEVER_HALF_SIZE = (0.009, 0.008)  # Meters; half the lever bar's thickness (away from the leaf) and height.
+# Meters; half the square neck's side, from the rose to the bar. Thinner than the bar, so their faces don't overlap.
+NECK_HALF_SIDE = 0.006
 
 FRAME_COLOR = [0.95, 0.95, 0.93, 1.0]  # Painted white wood.
 LEAF_COLOR = [0.93, 0.92, 0.88, 1.0]
@@ -177,9 +181,9 @@ def add_handle(
         leaf.add_geom(
             name=f"{name}/rose_{index}",
             type=mujoco.mjtGeom.mjGEOM_CYLINDER,
-            pos=[x, y + face * (half_leaf + 0.004), z],
+            pos=[x, y + face * (half_leaf + ROSE_THICKNESS / 2), z],
             quat=[math.sqrt(0.5), math.sqrt(0.5), 0, 0],  # The cylinder's axis along the leaf's y.
-            size=[ROSE_RADIUS, 0.004, 0],
+            size=[ROSE_RADIUS, ROSE_THICKNESS / 2, 0],
             rgba=HANDLE_COLOR,
             density=METAL_DENSITY,
         )
@@ -195,11 +199,21 @@ def add_handle(
         springref=unit(LEVER_PRELOAD),
         damping=LEVER_DAMPING,
     )
+    bar_thickness, bar_height = LEVER_HALF_SIZE
+    # The neck runs from halfway into the rose to just inside the bar, so its ends stay hidden.
+    neck_start = half_leaf + ROSE_THICKNESS / 2
+    neck_end = half_leaf + LEVER_STANDOFF - bar_thickness + 0.001
     for index, face in enumerate([-1, 1]):
-        neck = Box((0, face * (half_leaf + LEVER_STANDOFF / 2), 0), (0.008, LEVER_STANDOFF / 2, 0.008), 0.0)
+        neck = Box(
+            (0, face * (neck_start + neck_end) / 2, 0),
+            (NECK_HALF_SIDE, (neck_end - neck_start) / 2, NECK_HALF_SIDE),
+            0.0,
+        )
         add_box(lever, f"{name}/neck_{index}", neck, HANDLE_COLOR)
         bar = Box(
-            (0.01 - LEVER_LENGTH / 2, face * (half_leaf + LEVER_STANDOFF), 0), (LEVER_LENGTH / 2, 0.009, 0.008), 0.0
+            (0.01 - LEVER_LENGTH / 2, face * (half_leaf + LEVER_STANDOFF), 0),
+            (LEVER_LENGTH / 2, bar_thickness, bar_height),
+            0.0,
         )
         add_box(lever, f"{name}/lever_{index}", bar, HANDLE_COLOR)
     for geom in lever.geoms:
