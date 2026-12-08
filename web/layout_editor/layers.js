@@ -3,10 +3,10 @@
 // and, on top of it, a task (the robot's start and the task's objects). One task is shown at a time.
 // Only the active layer can be edited; the other one is drawn faded, and locked.
 //
-//   ✓ Task: test_task •        ▸     clicking the row edits the task; ▸ opens the task menu
-//     Environment: test_room • ▸     clicking the row edits the environment; ▸ opens the environment menu
+//   ✓ Task: test_task ●        ▸     clicking the row edits the task; ▸ opens the task menu
+//     Environment: test_room ● ▸     clicking the row edits the environment; ▸ opens the environment menu
 //
-// A • marks a layer with unsaved changes; each layer is saved on its own (saving.js).
+// A blue dot marks a layer with unsaved changes; each layer is saved on its own (saving.js).
 // The task menu picks which task is shown, makes, renames, deletes and saves tasks, and runs the shown one
 // (task_run.js). Making, renaming and deleting change the task files at once, so undo doesn't take them back.
 // The environment menu opens, makes, renames and saves environments (environment_menu.js).
@@ -14,7 +14,7 @@
 
 import { runAction, state } from "./editor_state.js";
 import { askTaskSaveName, environmentName, fillEnvironmentMenu, saveShownTask } from "./environment_menu.js";
-import { isUnsaved } from "./saving.js";
+import { isUnsaved, unsavedDot } from "./saving.js";
 import { runTask, stopRun } from "./task_run.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
 
@@ -29,11 +29,13 @@ export function connectLayers(onChange) {
   });
 }
 
-// Show the active layer on the Layer button.
+// Show the active layer on the Layer button, with a dot when it has unsaved changes.
 export function showLayers() {
   const layers = state.layers;
-  const label = layers.active === "task" ? `Task ${layers.task}` : "Environment";
-  document.getElementById("layers-label").textContent = `Layer: ${label}`;
+  const onTask = layers.active === "task";
+  const label = onTask ? `Task ${layers.task}` : "Environment";
+  const unsaved = onTask ? isUnsaved(layers.task) : isUnsaved();
+  document.getElementById("layers-label").innerHTML = `Layer: ${label}${unsavedDot(unsaved)}`;
 }
 
 // Switch to the other layer. With no task shown there's no task layer, so the menu opens to pick or make one.
@@ -54,11 +56,10 @@ export async function toggleLayer() {
 function showLayerMenu(taskMenuOpen = false) {
   const layers = state.layers;
   const box = openDropBox(anchor(), "left", "menu layer-menu");
-  const dot = (unsaved) => (unsaved ? " •" : "");
 
   // Without a task there's nothing to edit, so clicking the task layer opens the task menu instead.
   const taskRow = layerRow(box, {
-    label: `Task: ${layers.task ?? "none"}${dot(layers.task && isUnsaved(layers.task))}`,
+    label: `Task: ${layers.task ?? "none"}${unsavedDot(layers.task && isUnsaved(layers.task))}`,
     checked: layers.active === "task",
     title: layers.task ? "Edit the task's robot start and objects (L)" : "Pick a task to edit, or make one",
     action: (toggleMenu) => (layers.task ? useLayer("task") : toggleMenu()),
@@ -67,7 +68,7 @@ function showLayerMenu(taskMenuOpen = false) {
   });
 
   layerRow(box, {
-    label: `Environment: ${environmentName()}${dot(isUnsaved())}`,
+    label: `Environment: ${environmentName()}${unsavedDot(isUnsaved())}`,
     checked: layers.active === "environment",
     title: "Edit walls, doors, windows and furniture (L)",
     action: () => useLayer("environment"),
@@ -100,7 +101,7 @@ function layerRow(box, { label, checked, title, action, menuTitle, fillMenu }) {
   };
 
   const entry = document.createElement("button");
-  entry.textContent = label;
+  entry.innerHTML = label; // Names are plain letters, digits, - and _; the label may end in an unsaved dot.
   entry.title = title;
   entry.classList.toggle("checked", checked);
   entry.addEventListener("click", () => action(toggleMenu));
@@ -128,7 +129,7 @@ function fillTaskMenu(box) {
     addMenuHeading(box, "Tasks");
   }
   for (const name of layers.tasks) {
-    addMenuEntry(box, `${name}${isUnsaved(name) ? " •" : ""}`, pick(name), { checked: name === layers.task });
+    addMenuEntry(box, `${name}${unsavedDot(isUnsaved(name))}`, pick(name), { checked: name === layers.task });
   }
 
   // Tasks whose files couldn't be read are listed, but can't be picked until the file is fixed.

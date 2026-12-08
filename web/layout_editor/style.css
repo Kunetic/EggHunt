@@ -92,12 +92,38 @@ body {
   white-space: nowrap;
 }
 
-/* A dot after undo and redo when there are unsaved changes. */
+/* The blue dot that marks unsaved changes: after undo and redo, on the Layer button and in the layer menus.
+   About twice the radius of a • in the same text. */
+.unsaved-dot {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.4em;
+  border-radius: 50%;
+  background: #4a6fa5;
+  vertical-align: 0.05em;
+}
+
+/* In menu entries, the dot stays right after the label; any shortcut is still pushed to the right. */
+.menu button .unsaved-dot {
+  align-self: center;
+  margin-left: -10px;
+  margin-right: auto;
+}
+
+/* Menu entries light up in the same blue, so there the dot turns white. */
+.menu button:hover .unsaved-dot {
+  background: #fff;
+}
+
 #unsaved-mark {
-  margin-left: 6px;
-  color: #ccc;
-  font-size: 22px;
-  line-height: 1;
+  width: 13px;
+  height: 13px;
+  margin-left: 8px;
+}
+
+#unsaved-mark[hidden] {
+  display: none;
 }
 
 

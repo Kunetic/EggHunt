@@ -43,6 +43,11 @@ export async function saveTaskAs(name, newName) {
   return (await runAction("save_task_as", params)) === null ? state.lastError : null;
 }
 
+// The HTML for the dot after a label of a layer with unsaved changes, or nothing.
+export function unsavedDot(unsaved) {
+  return unsaved ? '<span class="unsaved-dot"></span>' : "";
+}
+
 // Whether a layer has unsaved changes; the task layer is named by its task.
 export function isUnsaved(task = null) {
   return task === null ? state.file.environment_unsaved : state.file.unsaved_tasks.includes(task);
