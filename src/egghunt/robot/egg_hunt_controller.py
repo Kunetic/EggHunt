@@ -78,6 +78,7 @@ from egghunt.robot.stretch_geometry import (
     WRIST_STOWED,
     WRIST_STRAIGHT,
     WRIST_TILTED_STOWED,
+    WRIST_TOWARD_HANDLE,
     WRIST_TURNED,
 )
 from egghunt.task.egg_reach import EggTarget
@@ -270,7 +271,7 @@ def fetching_from_drawer() -> Flow:
         # Turn the hand along the drawer's front, line up with the handle, reach toward it while lowering to it, and
         # close around its bar. Turned, the hand is far from the arm, so it's lined up from where it really is.
         "turn_hand_to_handle": (
-            SetPose({**WRIST_TURNED, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
+            SetPose({**WRIST_TOWARD_HANDLE, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
             {"done": "line_up_with_handle"},
         ),
         "line_up_with_handle": (LineUp(grip_spot, from_grasp=True), {"done": "reach_toward_handle"}),
