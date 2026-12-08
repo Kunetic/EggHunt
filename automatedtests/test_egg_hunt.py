@@ -207,6 +207,6 @@ def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it_with_the_egg_in_its_bas
     assert {"pull_drawer", "reach_around_drawer_egg", "push_drawer_shut"} <= states
     assert in_basket_while_shutting == {True}
     assert widest[0] > 0.35
-    assert data.joint("cabinet1/drawer_2_slide").qpos[0] < 0.03
+    assert data.joint("cabinet1/drawer_2_slide").qpos[0] < 0.002
     assert max(tilts) < 5
     assert egg_in_robot_basket(model, data)

@@ -79,10 +79,10 @@ from egghunt.robot.stretch_geometry import (
     WRIST_STRAIGHT,
     WRIST_TILTED_STOWED,
     WRIST_TOWARD_HANDLE,
-    WRIST_TURNED,
 )
 from egghunt.task.egg_reach import EggTarget
 from egghunt.world.world_events import DROPPED
+from egghunt.world.world_state import WorldState
 
 DRIVING_HEIGHT = LIFT_MIN_FOR_STOWING + 0.05 + GRASP_ABOVE_LIFT  # Grasp point height while driving empty-handed.
 CLEARANCE = 0.08  # Meters the gripper stays above the egg while reaching over it.
@@ -122,12 +122,11 @@ DRAWER_REACH_SPEED = 0.05  # Meters per second the open fingers slide in around 
 # it, so they then hold the egg around its middle, not by its top. It leaves them about 7 mm above the drawer's bottom.
 DRAWER_GRIP_BELOW = 0.015
 EGG_LIFT_IN_DRAWER = 0.02  # Meters a gripped egg is lifted off the drawer's bottom before it's moved.
-PUSH_GAP = 0.075  # Meters in front of the drawer's front the hand comes down at before pushing the drawer shut.
-PUSH_BELOW_TOP = 0.08  # Meters below the drawer front's top the grasp point comes down to, above the handle's bar.
-# Meters in front of the furniture the grasp point stops at, pushing the drawer shut: the wrist, which pushes,
-# sticks out about 5 cm past it.
-PUSH_STOP = 0.057
-DRAWER_PUSH_SPEED = 0.05  # Meters per second the arm pushes a drawer shut at.
+DRAWER_PUSH_SPEED = 0.05  # Meters per second the arm pushes a drawer shut at, by its handle.
+# Meters past where the handle is with the drawer shut that the hand pushes toward: the bar slips a little in the
+# fingers as it's pushed, so the push stops once the drawer is seen to be shut instead.
+SHUT_PUSH_PAST = 0.03
+DRAWER_SHUT = 0.001  # Meters out a drawer may still be, to count as shut.
 # Meters above the robot basket's floor the bottom of the egg comes down to before it's let go: dropped from
 # higher up, the egg would bounce.
 PLACING_GAP = 0.01
@@ -181,6 +180,48 @@ def hunt_flow() -> Flow:
             {"on_surface": "stow_to_drive", "in_robot_basket": "choose_egg", "lost": "give_up"},
         ),
         "give_up": (GiveUp(), {"done": "choose_egg"}),
+    }
+
+
+def gripping_drawer_handle(then: str, prefix: str = "") -> Flow:
+    """Return the states that grip the handle of the memory's drawer, starting with the state called
+    prefix + "turn_hand_to_handle", then go on to then.
+
+    The hand turns along the drawer's front, yawed a little toward the drawer to keep the wrist clear of it, lines up
+    with the handle, reaches toward it while lowering to it, and closes around its bar. Turned, the hand is far from
+    the arm, so it's lined up from where it really is.
+    """
+
+    def step(part: str) -> str:
+        return f"{prefix}{part}"
+
+    return {
+        step("turn_hand_to_handle"): (
+            SetPose({**WRIST_TOWARD_HANDLE, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
+            {"done": step("line_up_with_handle")},
+        ),
+        step("line_up_with_handle"): (LineUp(grip_spot, from_grasp=True), {"done": step("reach_toward_handle")}),
+        step("reach_toward_handle"): (
+            Together(
+                MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)), MoveLift(height_above(grip_spot, 0.0))
+            ),
+            {"done": step("reach_around_handle")},
+        ),
+        step("reach_around_handle"): (MoveArm(reach_from_grasp(grip_spot)), {"done": step("grip_handle")}),
+        step("grip_handle"): (SetPose(HANDLE_GRIP_CLOSED, GRIP_SECONDS), {"done": then}),
+    }
+
+
+def letting_go_of_drawer_handle(then: str, prefix: str = "") -> Flow:
+    """Return the states that let go of the handle of the memory's drawer and back the hand away from it, starting
+    with the state called prefix + "let_go_of_handle", then go on to then."""
+
+    return {
+        f"{prefix}let_go_of_handle": (
+            SetPose(HANDLE_GRIP_OPEN, GRIP_SECONDS),
+            {"done": f"{prefix}back_off_from_handle"},
+        ),
+        f"{prefix}back_off_from_handle": (MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)), {"done": then}),
     }
 
 
@@ -257,6 +298,9 @@ def fetching_from_drawer() -> Flow:
     def down(height) -> MoveLift:
         return MoveLift(height, DOWN_GRASP_ABOVE_LIFT)
 
+    def drawer_is_shut(memory: HuntMemory, world: WorldState) -> bool:
+        return world.find_drawer(memory.drawer_id).opening <= DRAWER_SHUT
+
     above_drawer = height_above(drawer_front, DRAWER_CLEARANCE)
     descent = reach_from_grasp(furniture_face, -DESCENT_OUT)
 
@@ -268,29 +312,11 @@ def fetching_from_drawer() -> Flow:
             CheckDrawer(),
             {"shut": "turn_hand_to_handle", "open": "raise_over_drawer", "too_deep": FAILED},
         ),
-        # Turn the hand along the drawer's front, line up with the handle, reach toward it while lowering to it, and
-        # close around its bar. Turned, the hand is far from the arm, so it's lined up from where it really is.
-        "turn_hand_to_handle": (
-            SetPose({**WRIST_TOWARD_HANDLE, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
-            {"done": "line_up_with_handle"},
-        ),
-        "line_up_with_handle": (LineUp(grip_spot, from_grasp=True), {"done": "reach_toward_handle"}),
-        "reach_toward_handle": (
-            Together(
-                MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)), MoveLift(height_above(grip_spot, 0.0))
-            ),
-            {"done": "reach_around_handle"},
-        ),
-        "reach_around_handle": (MoveArm(reach_from_grasp(grip_spot)), {"done": "grip_handle"}),
-        "grip_handle": (SetPose(HANDLE_GRIP_CLOSED, GRIP_SECONDS), {"done": "pull_drawer"}),
-        # Pull the drawer open, let go of the handle and back away from it.
+        # Grip the handle, pull the drawer open, let go of the handle and back away from it.
+        **gripping_drawer_handle(then="pull_drawer"),
         "pull_drawer": (MoveArm(pulled_open(DRAWER_PULL_SHORT), DRAWER_PULL_SPEED), {"done": "check_pulled"}),
         "check_pulled": (CheckDrawer(), {"open": "let_go_of_handle", "shut": FAILED, "too_deep": FAILED}),
-        "let_go_of_handle": (SetPose(HANDLE_GRIP_OPEN, GRIP_SECONDS), {"done": "back_off_from_handle"}),
-        "back_off_from_handle": (
-            MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)),
-            {"done": "raise_over_drawer"},
-        ),
+        **letting_go_of_drawer_handle(then="raise_over_drawer"),
         # Raise the hand so that, pointing down, it's above the drawer, and straighten it. Then, all at once, point it
         # down, roll to line up with the egg and reach out to where the hand comes down into the drawer. Pointing
         # down, the hand comes in closer, so the reach follows it as it turns.
@@ -335,18 +361,14 @@ def fetching_from_drawer() -> Flow:
             }
         ),
         # Set the egg down in the robot's basket before shutting the drawer, so the hand is free to push.
-        **putting_egg_in_robot_basket(then="turn_hand_to_push", prefix="drawer_"),
-        # Turn the closed hand along the drawer's front, and bump the drawer shut with the wrist.
-        "turn_hand_to_push": (
-            SetPose({**WRIST_TURNED, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
-            {"done": "reach_toward_drawer_front"},
-        ),
-        "reach_toward_drawer_front": (MoveArm(reach_from_grasp(drawer_front, -PUSH_GAP)), {"done": "lower_to_push"}),
-        "lower_to_push": (MoveLift(height_above(drawer_front, -PUSH_BELOW_TOP)), {"done": "push_drawer_shut"}),
+        **putting_egg_in_robot_basket(then="shut_turn_hand_to_handle", prefix="drawer_"),
+        # Grip the handle again and push the drawer all the way shut by it, then let go and back away from it.
+        **gripping_drawer_handle(then="push_drawer_shut", prefix="shut_"),
         "push_drawer_shut": (
-            MoveArm(reach_from_grasp(furniture_face, -PUSH_STOP), DRAWER_PUSH_SPEED),
-            {"done": "rise_from_drawer"},
+            MoveArm(reach_from_grasp(shut_grip_spot, SHUT_PUSH_PAST), DRAWER_PUSH_SPEED, until=drawer_is_shut),
+            {"done": "shut_let_go_of_handle"},
         ),
+        **letting_go_of_drawer_handle(then="rise_from_drawer", prefix="shut_"),
         # Rise to driving height, pull the arm in and fold the hand in, open for the next egg.
         "rise_from_drawer": (MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))), {"done": "retract_from_drawer"}),
         "retract_from_drawer": (MoveArm(retracted), {"done": "stow_after_drawer"}),
