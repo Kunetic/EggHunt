@@ -22,7 +22,7 @@ export function connectFileMenu(afterSwitch) {
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
-      event.shiftKey ? askForName("Save as", "save_as") : save();
+      event.shiftKey ? askForName("save_as") : save();
     }
   });
 
@@ -53,8 +53,8 @@ function showFileMenu(afterSwitch) {
   addEntry(box, "New task for this layout", () => switchFile("new_task", {}, afterSwitch), !state.file.name && state.file.kind === "layout");
   addEntry(box, "Load…", () => showFileList(afterSwitch));
   addEntry(box, "Save", save, false, "Ctrl+S");
-  addEntry(box, "Save as…", () => askForName("Save as", "save_as"), false, "Ctrl+Shift+S");
-  addEntry(box, "Rename…", () => askForName("Rename", "rename"), !state.file.name);
+  addEntry(box, "Save as…", () => askForName("save_as"), false, "Ctrl+Shift+S");
+  addEntry(box, "Rename…", () => askForName("rename"), !state.file.name);
 
 }
 
@@ -77,32 +77,31 @@ async function showFileList(afterSwitch) {
 
 }
 
-// Ask for a name for Save as or Rename, then send it. Enter sends, Esc cancels.
-function askForName(title, action) {
+// Ask for a name for Save as or Rename, then send it with the main button (Save or Rename) or Enter.
+// Cancel or Esc closes the box without doing anything.
+function askForName(action) {
   if (action === "rename" && !state.file.name) {
     return;
   }
 
+  const kind = state.file.kind;
   const box = openFileBox("properties file-name-box");
   const heading = document.createElement("h3");
-  heading.textContent = `${title} ${state.file.kind}`;
+  heading.textContent = action === "rename" ? `Rename ${kind}` : `Save ${kind} as`;
   box.appendChild(heading);
 
   const input = document.createElement("input");
   input.type = "text";
   input.value = state.file.name ?? "";
-  input.placeholder = "name";
+  input.placeholder = `${kind} name`;
   box.appendChild(input);
 
   const message = document.createElement("div");
   message.className = "message";
   box.appendChild(message);
 
-  input.addEventListener("keydown", async (event) => {
-    if (event.key !== "Enter") {
-      return;
-    }
-
+  // Send the name; a refused name stays in the box with the reason below it.
+  const send = async () => {
     const result = await runAction(action, { name: input.value.trim() });
     if (result === null) {
       message.textContent = state.lastError;
@@ -112,16 +111,32 @@ function askForName(title, action) {
 
     closePopup();
     reportRename(result);
-  });
+  };
 
+  const buttons = document.createElement("div");
+  buttons.className = "dialog-buttons";
+  buttons.append(dialogButton("Cancel", closePopup), dialogButton(action === "rename" ? "Rename" : "Save", send, true));
+  box.appendChild(buttons);
+
+  input.addEventListener("keydown", (event) => event.key === "Enter" && send());
   input.focus();
   input.select();
+}
+
+// Make a button for the bottom row of a box; the main one stands out.
+function dialogButton(label, action, main = false) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.classList.toggle("main", main);
+  button.addEventListener("click", action);
+
+  return button;
 }
 
 // Save the open file; a file that was never saved asks for a name first.
 async function save() {
   if (!state.file.name) {
-    askForName("Save as", "save_as");
+    askForName("save_as");
     return;
   }
 

@@ -278,6 +278,34 @@ kbd {
   font-size: 12px;
 }
 
+/* Cancel and the main button (like Save) at the bottom of a box. */
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.dialog-buttons button {
+  padding: 3px 12px;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #3a3c42;
+  color: #ddd;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dialog-buttons button.main {
+  background: #4a6fa5;
+  border-color: #7aa2e0;
+  color: #fff;
+}
+
+.dialog-buttons button:hover {
+  filter: brightness(1.15);
+}
+
 /* Main area: top view and 3D view */
 
 main {
