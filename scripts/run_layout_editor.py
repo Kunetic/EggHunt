@@ -4,8 +4,9 @@ Usage: uv run python scripts/run_layout_editor.py data/environments/test_room
 Then open http://localhost:8000 in a browser.
 
 Give an environment folder, its environment.json, or one of its task files to start on that task;
-without one, it starts a new environment. Environments are made, opened and saved from the
-editor's file menu (☰); the layer switcher picks the environment or one of its tasks to edit.
+without one, it starts a new environment. The Layer button picks the environment or one of its tasks
+to edit; its menus also open, make and save environments, make tasks, and run the shown task's egg hunt
+in MuJoCo's viewer.
 The editor page shows a top view to edit on the left and MuJoCo Studio's 3D view on the right.
 Edits go to a preview in data/generated/editor/ that Studio shows live; the real files change on Save.
 """
@@ -17,12 +18,13 @@ from pathlib import Path
 from mujoco.studio import app as studio_app
 from mujoco.studio import launch_passive, viewer_protocol
 
-from egghunt.task.egghunt_studio import EDITOR_FOLDERS, egghunt_scene_plugin
+from egghunt.task.egghunt_studio import EDITOR_FOLDERS, RUN_FOLDER, egghunt_scene_plugin, hunt_command
 from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_files import PREVIEW_TASK
 from scene_toolkit.editor.editor_server import EditorServer
 from scene_toolkit.editor.editor_session import EditorSession
 from scene_toolkit.editor.port_check import require_free_ports
+from scene_toolkit.editor.task_runner import TaskRunner
 from scene_toolkit.environment.environment_folder import task_file
 
 WEB_ROOT = Path(__file__).resolve().parent.parent / "web"
@@ -44,7 +46,8 @@ def main() -> None:
     # The editor server answers the editor page from a background thread.
     studio_url = f"http://localhost:{args.studio_port}/"
     session = EditorSession(EDITOR_FOLDERS, path)
-    server = EditorServer(args.port, session, egghunt_catalog(), WEB_ROOT, studio_url)
+    runner = TaskRunner(hunt_command, RUN_FOLDER)
+    server = EditorServer(args.port, session, egghunt_catalog(), WEB_ROOT, studio_url, runner)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Layout editor running at http://localhost:{args.port}/")
 
@@ -57,7 +60,10 @@ def main() -> None:
         *studio_app.SIM_PLUGINS,
         egghunt_scene_plugin(task_file(EDITOR_FOLDERS.preview, PREVIEW_TASK)),
     ]
-    launch_passive.run(config, plugins=plugins)
+    try:
+        launch_passive.run(config, plugins=plugins)
+    finally:
+        runner.stop()  # Don't leave a hunt's window open after the editor is gone.
 
 
 if __name__ == "__main__":

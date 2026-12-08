@@ -17,6 +17,7 @@ from pathlib import Path
 from scene_toolkit.editor import object_edits
 from scene_toolkit.editor.editor_session import ENVIRONMENT_LAYER, TASK_LAYER, EditorSession
 from scene_toolkit.editor.object_edits import Stage
+from scene_toolkit.editor.task_runner import TaskRunner
 from scene_toolkit.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
 from scene_toolkit.layout.layout_file import Layout, layout_to_dict
 from scene_toolkit.layout.property_edits import set_properties
@@ -172,16 +173,26 @@ SESSION_ACTIONS: dict[str, SessionAction] = {
 
 
 class EditorServer(HTTPServer):
-    """The HTTP server, holding what every request needs."""
+    """The HTTP server, holding what every request needs.
+
+    With a task runner, the editor can run the shown task, like a simulation of it; without one it can't.
+    """
 
     def __init__(
-        self, port: int, session: EditorSession, catalog: PrefabCatalog, web_root: Path, studio_url: str
+        self,
+        port: int,
+        session: EditorSession,
+        catalog: PrefabCatalog,
+        web_root: Path,
+        studio_url: str,
+        runner: TaskRunner | None = None,
     ) -> None:
         super().__init__(("localhost", port), EditorRequestHandler)
         self.session = session
         self.catalog = catalog
         self.web_root = web_root.resolve()
         self.studio_url = studio_url
+        self.runner = runner
 
 
 class EditorRequestHandler(BaseHTTPRequestHandler):
@@ -200,6 +211,8 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"prefabs": self.server.catalog.names()})
         elif self.path == "/api/files":
             self.send_json(200, {"environments": self.server.session.folders.environment_names()})
+        elif self.path == "/api/run":
+            self.send_json(200, self.run_state())
         else:
             self.send_web_file()
 
@@ -217,6 +230,10 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             self.send_json(200, self.session_state())
         elif name in SESSION_ACTIONS:
             self.apply_session_action(SESSION_ACTIONS[name])
+        elif name == "run_task":
+            self.apply_session_action(self.run_task)
+        elif name == "stop_task":
+            self.apply_session_action(self.stop_task)
         elif name in EDITS:
             self.apply_edit(EDITS[name])
         else:
@@ -239,6 +256,34 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             return
 
         self.send_json(200, {**self.session_state(), "result": result})
+
+    def run_task(self, session: EditorSession, params: dict) -> dict:
+        """Run the shown task as it is in the editor, saved or not, stopping any run that's going."""
+
+        if self.server.runner is None:
+            raise ValueError("This editor can't run tasks")
+        if session.task is None:
+            raise ValueError("Pick a task to run first")
+
+        self.server.runner.run(session.layout, session.task, session.shown_task)
+        return {}
+
+    def stop_task(self, session: EditorSession, params: dict) -> dict:
+        """Stop the run that's going, if any."""
+
+        if self.server.runner:
+            self.server.runner.stop()
+        return {}
+
+    def run_state(self) -> dict:
+        """Tell whether tasks can be run, and how the latest run is doing."""
+
+        runner = self.server.runner
+        if runner is None:
+            return {"available": False, "running": False, "failed": False, "message": ""}
+
+        status = runner.status()
+        return {"available": True, "running": status.running, "failed": status.failed, "message": status.message}
 
     def apply_edit(self, edit: Edit) -> None:
         """Run an edit on the stage of the active layer, keep every anchor valid, and commit it.
@@ -263,7 +308,7 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
 
     def session_state(self) -> dict:
         """Return the environment's layout, the shown task, where their objects stand, the layers,
-        the open environment, and whether undo and redo are possible.
+        the open environment, how the latest run of a task is doing, and whether undo and redo are possible.
 
         The task is None when no task is shown. The environment's name is None until it's saved.
         Broken tasks couldn't be read or don't fit the environment; they're listed with the reason.
@@ -283,6 +328,7 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
                 "broken_tasks": session.broken_tasks,
             },
             "file": {"name": session.name, "unsaved": session.unsaved},
+            "run": self.run_state(),
             "can_undo": session.can_undo,
             "can_redo": session.can_redo,
         }

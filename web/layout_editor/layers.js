@@ -7,11 +7,12 @@
 //     Environment: test_room • ▸     clicking the row edits the environment; ▸ opens the environment menu
 //
 // The task menu picks which task is shown, and makes, renames and deletes tasks.
-// Those are edits, so undo takes them back. The environment menu opens, makes, renames and saves
+// Those are edits, so undo takes them back. It also runs the shown task (task_run.js). The environment menu opens, makes, renames and saves
 // environments (environment_menu.js). L switches between the two layers.
 
 import { runAction, state } from "./editor_state.js";
 import { environmentName, fillEnvironmentMenu } from "./environment_menu.js";
+import { runTask, stopRun } from "./task_run.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
 
 let afterChange = () => {};
@@ -136,6 +137,15 @@ function fillTaskMenu(box) {
   addMenuEntry(box, "New task…", () => askTaskName("new_task"));
   addMenuEntry(box, "Rename task…", () => askTaskName("rename_task"), { disabled: !layers.task });
   addMenuEntry(box, "Delete task…", deleteTask, { disabled: !layers.task });
+
+  // Running the shown task, as it is in the editor; only when the project can run tasks.
+  if (state.run.available) {
+    addMenuHeading(box);
+    addMenuEntry(box, state.run.running ? "Run task again" : "Run task", runTask, { disabled: !layers.task });
+    if (state.run.running) {
+      addMenuEntry(box, "Stop run", stopRun);
+    }
+  }
 }
 
 // Close the menu and edit a layer.

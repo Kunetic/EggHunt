@@ -12,6 +12,7 @@ export const state = {
   mode: "select", // "select", or a create mode: "wall", "window", "door" or "object".
   file: null, // The open environment: its name (null until saved) and whether it has unsaved changes.
   layers: null, // The active layer ("environment" or "task"), the shown task, and the environment's tasks.
+  run: null, // Whether tasks can be run here, and how the latest run is doing (see task_run.js).
   prefabs: [], // The prefabs new objects can be made from.
   objectPrefab: null, // The prefab placed in object mode.
   selection: null,
@@ -42,6 +43,7 @@ export function applyState(serverState) {
   state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null, objects };
   state.file = serverState.file;
   state.layers = serverState.layers;
+  state.run = serverState.run;
   state.canUndo = serverState.can_undo;
   state.canRedo = serverState.can_redo;
 

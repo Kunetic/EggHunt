@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -13,19 +14,20 @@ from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_files import EditorFolders
 from scene_toolkit.editor.editor_server import EditorServer
 from scene_toolkit.editor.editor_session import EditorSession
+from scene_toolkit.editor.task_runner import TaskRunner
 
 PROJECT = Path(__file__).parent.parent
 DATA = PROJECT / "automatedtests" / "data"
 RADIUS = 0.15
 
 
-def start_server(tmp_path: Path, path_in_room: str) -> tuple[EditorServer, str]:
+def start_server(tmp_path: Path, path_in_room: str, runner: TaskRunner | None = None) -> tuple[EditorServer, str]:
     """Run an editor server on a free port on a copy of the test room, opened at a path inside it."""
 
     folders = EditorFolders(tmp_path / "environments", tmp_path / "preview")
     shutil.copytree(DATA / "test_room", folders.environments / "test_room")
     session = EditorSession(folders, folders.environments / "test_room" / path_in_room)
-    server = EditorServer(0, session, egghunt_catalog(), PROJECT / "web", "http://localhost:8080/")
+    server = EditorServer(0, session, egghunt_catalog(), PROJECT / "web", "http://localhost:8080/", runner)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     return server, f"http://localhost:{server.server_address[1]}"
@@ -220,3 +222,48 @@ def test_task_actions(environment_url: str) -> None:
     _, body = post(f"{environment_url}/api/delete_task", {"name": "other"})
     assert body["layers"]["tasks"] == ["test_task"]
     assert body["layers"]["task"] is None
+
+
+@pytest.fixture
+def runner(tmp_path: Path):
+    """A task runner whose run waits a minute, so it's still going when the test looks."""
+
+    runner = TaskRunner(lambda path: [sys.executable, "-c", "import time; time.sleep(60)", str(path)], tmp_path / "run")
+    yield runner
+    runner.stop()
+
+
+def test_run_task_runs_the_shown_task_as_edited(tmp_path: Path, runner: TaskRunner) -> None:
+    server, url = start_server(tmp_path, "tasks/test_task.json", runner)
+    start_x = get(f"{url}/api/layout")["task"]["robot_start"]["x"]
+    post(f"{url}/api/move_item", {"id": "robot", "delta": [1.0, 0.0]})
+
+    status, body = post(f"{url}/api/run_task", {})
+    run_file = json.loads((tmp_path / "run" / "tasks" / "test_task.json").read_text())
+
+    assert status == 200
+    assert body["run"]["running"]
+    assert get(f"{url}/api/run")["running"]
+    assert run_file["robot_start"]["x"] == pytest.approx(start_x + 1.0)
+
+    status, body = post(f"{url}/api/stop_task", {})
+    assert status == 200
+    assert not body["run"]["running"]
+    server.shutdown()
+
+
+def test_run_task_needs_a_shown_task(tmp_path: Path, runner: TaskRunner) -> None:
+    server, url = start_server(tmp_path, "environment.json", runner)
+
+    status, body = post(f"{url}/api/run_task", {})
+
+    assert status == 400
+    assert "Pick a task" in body["error"]
+    server.shutdown()
+
+
+def test_without_a_runner_tasks_cant_be_run(task_url: str) -> None:
+    status, body = post(f"{task_url}/api/run_task", {})
+
+    assert status == 400
+    assert not body["run"]["available"]

@@ -1,10 +1,11 @@
 """Sets up scene_toolkit's layout editor and Studio plugin for EggHunt's layouts and tasks."""
 
+import sys
 from pathlib import Path
 
 import mujoco
 
-from egghunt.project_folders import DATA_FOLDER, ENVIRONMENT_FOLDER
+from egghunt.project_folders import DATA_FOLDER, ENVIRONMENT_FOLDER, PROJECT_FOLDER
 from egghunt.robot.stretch_model import attach_robot, find_stretch_xml
 from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_files import EditorFolders
@@ -13,6 +14,17 @@ from scene_toolkit.environment.environment_folder import load_task_in_environmen
 from scene_toolkit.scene.scene_builder import build_scene
 
 EDITOR_FOLDERS = EditorFolders(environments=ENVIRONMENT_FOLDER, preview=DATA_FOLDER / "generated" / "editor")
+RUN_FOLDER = DATA_FOLDER / "generated" / "editor_run"  # Where the editor puts the task it runs.
+HUNT_SCRIPT = PROJECT_FOLDER / "scripts" / "run_egg_hunt.py"
+
+
+def hunt_command(task_path: Path) -> list[str]:
+    """Return the command line that runs an egg hunt on a task in MuJoCo's viewer.
+
+    Python's output is unbuffered, so the editor sees each line the hunt prints as it happens.
+    """
+
+    return [sys.executable, "-u", str(HUNT_SCRIPT), str(task_path)]
 
 
 def egghunt_scene_plugin(path: Path) -> LayoutScenePlugin:

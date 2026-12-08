@@ -30,6 +30,13 @@ export async function fetchFiles() {
   return response.json();
 }
 
+// Fetch how the latest run of a task is doing.
+export async function fetchRun() {
+  const response = await fetch("/api/run");
+
+  return response.json();
+}
+
 // Ask the server to perform an action, such as "add_wall" or "undo".
 // A refused action throws an error that carries the server's unchanged state.
 export async function sendAction(action, params = {}) {
