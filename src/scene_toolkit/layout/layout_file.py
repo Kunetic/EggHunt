@@ -2,7 +2,8 @@
 
 A layout file describes one apartment seen from above.
 It lists wall corners (nodes), the walls between them, doors and windows in those walls,
-and the objects in it, like furniture (see placed_objects.py).
+the objects in it, like furniture (see placed_objects.py), and volumes that get filled with objects
+by chance (see volumes.py), with the seed that picks them.
 What happens in the apartment, like where the robot starts, is in a task file.
 Walls share nodes, so moving one corner moves every wall connected to it.
 The scene builder turns a layout into a MuJoCo scene.
@@ -11,13 +12,14 @@ All lengths are in meters and all rotations in degrees.
 
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from scene_toolkit.json_files import save_json
 from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor, object_from_dict, object_to_dict
+from scene_toolkit.layout.volumes import Volume, check_volume, volume_from_dict, volume_to_dict
 
-LAYOUT_VERSION = 2
+LAYOUT_VERSION = 3
 DEFAULT_CEILING_HEIGHT = 2.5  # Meters, for a layout without walls.
 
 
@@ -66,6 +68,8 @@ class Layout:
     walls: list[Wall]
     openings: list[Opening]
     objects: list[PlacedObject]
+    volumes: list[Volume] = field(default_factory=list)
+    seed: int = 0
 
     def wall_ends(self, wall: Wall) -> tuple[Node, Node]:
         """Return the start and end node of a wall."""
@@ -98,7 +102,7 @@ class Layout:
     def new_id(self, prefix: str) -> str:
         """Return an unused id made of a prefix and a number, like "w7"."""
 
-        used = {*self.nodes, *(item.id for item in [*self.walls, *self.openings, *self.objects])}
+        used = {*self.nodes, *(item.id for item in [*self.walls, *self.openings, *self.objects, *self.volumes])}
         number = 1
         while f"{prefix}{number}" in used:
             number += 1
@@ -120,6 +124,8 @@ def load_layout(path: Path) -> Layout:
         walls=[Wall(**wall) for wall in data["walls"]],
         openings=[Opening(**opening) for opening in data.get("openings", [])],
         objects=[object_from_dict(item) for item in data.get("objects", [])],
+        volumes=[volume_from_dict(volume) for volume in data.get("volumes", [])],
+        seed=data.get("seed", 0),
     )
 
     check_layout(layout)
@@ -136,6 +142,8 @@ def layout_to_dict(layout: Layout) -> dict:
         "walls": [asdict(wall) for wall in layout.walls],
         "openings": [asdict(opening) for opening in layout.openings],
         "objects": [object_to_dict(item) for item in layout.objects],
+        "volumes": [volume_to_dict(volume) for volume in layout.volumes],
+        "seed": layout.seed,
     }
 
 
@@ -151,14 +159,18 @@ def check_layout(layout: Layout) -> None:
     check_unique_ids(layout)
     check_walls(layout)
     check_openings(layout)
-    check_anchors(layout.objects, layout, {item.id for item in layout.objects})
+    object_ids = {item.id for item in layout.objects}
+    check_anchors(layout.objects, layout, object_ids)
+    check_anchors(layout.volumes, layout, object_ids)
+    for volume in layout.volumes:
+        check_volume(volume)
 
 
 def check_unique_ids(layout: Layout) -> None:
     """Make sure no two items in the layout share an id."""
 
     ids = [*layout.nodes]
-    ids += [item.id for item in [*layout.walls, *layout.openings, *layout.objects]]
+    ids += [item.id for item in [*layout.walls, *layout.openings, *layout.objects, *layout.volumes]]
 
     duplicates = sorted({item_id for item_id in ids if ids.count(item_id) > 1})
     if duplicates:
@@ -202,8 +214,8 @@ def check_openings(layout: Layout) -> None:
                 raise ValueError(describe_overlap(first.type, second.type))
 
 
-def check_anchors(objects: list[PlacedObject], layout: Layout, object_ids: set[str]) -> None:
-    """Make sure every object is anchored to a wall or object that exists, and not to itself.
+def check_anchors(objects: list[PlacedObject] | list[Volume], layout: Layout, object_ids: set[str]) -> None:
+    """Make sure every object (or volume) is anchored to a wall or object that exists, and not to itself.
 
     object_ids are the objects that may be anchored to; a task's objects may also use the layout's.
     """

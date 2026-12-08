@@ -15,6 +15,7 @@ from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.prefabs.prefab_loader import load_prefab
 from scene_toolkit.prefabs.procedural_prefab import load_procedural_prefab
 from scene_toolkit.prefabs.slots import Slot, find_slots
+from scene_toolkit.scene.wall_geometry import Box
 
 # The corners of a unit box, for turning a shape's bounding box into points.
 BOX_CORNERS = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], dtype=float)
@@ -25,12 +26,15 @@ class PrefabInfo:
     """What a prefab is like, measured from its own origin with every joint at its start.
 
     The footprint is the area its touching parts cover on the floor: (min x, max x, min y, max y), in meters.
+    Parts are the boxes around each touching part, in the prefab's own frame, so a table is a top and four legs
+    rather than one block: something can go under it, but not into a leg.
     """
 
     footprint: tuple[float, float, float, float]
     height: float
     slots: dict[str, Slot]
     movable: bool  # True when its top body has a free joint, so it can be picked up or pushed around.
+    parts: tuple[Box, ...] = ()
 
 
 class PrefabCatalog:
@@ -89,8 +93,19 @@ def measure_prefab(prefab: mujoco.MjSpec) -> PrefabInfo:
     points = np.concatenate(corners)
     low, high = points.min(axis=0), points.max(axis=0)
     footprint = (float(low[0]), float(high[0]), float(low[1]), float(high[1]))
+    parts = tuple(box_around(part) for part in corners)
 
-    return PrefabInfo(footprint, float(high[2]), slots, has_free_joint(model))
+    return PrefabInfo(footprint, float(high[2]), slots, has_free_joint(model), parts)
+
+
+def box_around(points: np.ndarray) -> Box:
+    """Return the upright box around some points, lined up with the prefab's axes."""
+
+    low, high = points.min(axis=0), points.max(axis=0)
+    center = (low + high) / 2
+    half_size = (high - low) / 2
+
+    return Box(tuple(float(value) for value in center), tuple(float(value) for value in half_size), 0.0)
 
 
 def has_free_joint(model: mujoco.MjModel) -> bool:

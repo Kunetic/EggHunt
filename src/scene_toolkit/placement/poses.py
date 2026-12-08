@@ -8,6 +8,7 @@ Anchors that go round in a circle are refused.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -56,29 +57,39 @@ def resolve_poses(layout: Layout, objects: list[PlacedObject], catalog: PrefabCa
             raise ValueError(f"Objects are anchored to each other in a circle, through {object_id}")
 
         in_progress.add(object_id)
-        item = by_id[object_id]
-        anchor = item.anchor
-        if isinstance(anchor, FloorAnchor):
-            pose = Pose(anchor.x, anchor.y, 0.0, math.radians(anchor.rotation))
-        elif isinstance(anchor, FreeAnchor):
-            pose = Pose(anchor.x, anchor.y, anchor.z, math.radians(anchor.rotation))
-        elif isinstance(anchor, CeilingAnchor):
-            top = catalog.describe(item.prefab, item.params).height
-            pose = Pose(anchor.x, anchor.y, layout.ceiling_height - anchor.gap - top, math.radians(anchor.rotation))
-        elif isinstance(anchor, WallAnchor):
-            pose = pose_against_wall(layout, anchor, catalog.describe(item.prefab, item.params).footprint)
-        else:
-            host = by_id[anchor.object]
-            pose = pose_on_object(anchor, pose_of(host.id), host, catalog)
+        poses[object_id] = anchored_pose(layout, by_id[object_id], catalog, by_id, pose_of)
         in_progress.discard(object_id)
-        poses[object_id] = pose
 
-        return pose
+        return poses[object_id]
 
     for item in objects:
         pose_of(item.id)
 
     return poses
+
+
+def anchored_pose(
+    layout: Layout,
+    item: PlacedObject,
+    catalog: PrefabCatalog,
+    hosts: dict[str, PlacedObject],
+    host_pose: Callable[[str], Pose],
+) -> Pose:
+    """Return where one object ends up, given the objects it may hang on (by id) and a way to find their poses."""
+
+    anchor = item.anchor
+    if isinstance(anchor, FloorAnchor):
+        return Pose(anchor.x, anchor.y, 0.0, math.radians(anchor.rotation))
+    if isinstance(anchor, FreeAnchor):
+        return Pose(anchor.x, anchor.y, anchor.z, math.radians(anchor.rotation))
+    if isinstance(anchor, CeilingAnchor):
+        top = catalog.describe(item.prefab, item.params).height
+        return Pose(anchor.x, anchor.y, layout.ceiling_height - anchor.gap - top, math.radians(anchor.rotation))
+    if isinstance(anchor, WallAnchor):
+        return pose_against_wall(layout, anchor, catalog.describe(item.prefab, item.params).footprint)
+
+    host = hosts[anchor.object]
+    return pose_on_object(anchor, host_pose(host.id), host, catalog)
 
 
 def pose_against_wall(layout: Layout, anchor: WallAnchor, footprint: tuple[float, float, float, float]) -> Pose:

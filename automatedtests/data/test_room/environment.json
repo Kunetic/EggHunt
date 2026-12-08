@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "nodes": [
     {
       "id": "n1",
@@ -89,5 +89,7 @@
         ]
       }
     }
-  ]
+  ],
+  "volumes": [],
+  "seed": 0
 }
