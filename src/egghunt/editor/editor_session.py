@@ -11,12 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from egghunt.task.task_file import Task, is_task_file, load_task, save_task
-from scene_toolkit.layout.layout_file import (
-    Layout,
-    check_layout,
-    load_layout,
-    save_layout,
-)
+from scene_toolkit.layout.layout_file import Layout, check_layout, load_layout, save_layout
 
 MAX_HISTORY = 200
 

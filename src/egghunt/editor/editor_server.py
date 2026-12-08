@@ -14,12 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from egghunt.editor.editor_session import Document, EditorSession
-from egghunt.task.task_edits import (
-    TASK_ITEM_IDS,
-    move_task_item,
-    rotate_task_item,
-    set_task_properties,
-)
+from egghunt.task.task_edits import TASK_ITEM_IDS, move_task_item, rotate_task_item, set_task_properties
 from egghunt.task.task_file import Task, task_to_dict
 from scene_toolkit.layout.item_edits import (
     add_opening,
