@@ -63,3 +63,19 @@ def find_slots(prefab: mujoco.MjSpec) -> dict[str, Slot]:
             slots[slot_name] = Slot(slot_name, data.site_xpos[index].copy(), rotation, model.site_size[index].copy())
 
     return slots
+
+
+def add_slot(body: mujoco.MjsBody, slot_name: str, center: tuple, half_size: tuple) -> None:
+    """Add a slot to a prefab's body: a hidden box-shaped site marking room where things can be put.
+
+    The site is named "slot_" plus the slot's name. Center and half sizes are in meters, in the body's frame.
+    """
+
+    body.add_site(
+        name=f"{SLOT_PREFIX}{slot_name}",
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        pos=list(center),
+        size=list(half_size),
+        group=SLOT_GROUP,
+        rgba=SLOT_COLOR,
+    )

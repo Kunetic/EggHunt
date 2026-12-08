@@ -6,7 +6,7 @@ where things can be put.
 
 import mujoco
 
-from scene_toolkit.prefabs.slots import SLOT_COLOR, SLOT_GROUP
+from scene_toolkit.prefabs.slots import add_slot
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box
 
@@ -36,13 +36,6 @@ def build_table(size: list[float]) -> mujoco.MjSpec:
         add_box(body, f"leg_{index}", leg, WOOD_COLOR)
 
     # The space above the top is where things can be put.
-    body.add_site(
-        name="slot_top",
-        type=mujoco.mjtGeom.mjGEOM_BOX,
-        pos=[0, 0, height + SLOT_HEIGHT / 2],
-        size=[width / 2, depth / 2, SLOT_HEIGHT / 2],
-        group=SLOT_GROUP,
-        rgba=SLOT_COLOR,
-    )
+    add_slot(body, "top", (0, 0, height + SLOT_HEIGHT / 2), (width / 2, depth / 2, SLOT_HEIGHT / 2))
 
     return spec

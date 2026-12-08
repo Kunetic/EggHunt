@@ -1,0 +1,7 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.cabinet:build_cabinet",
+  "params": {
+    "size": [0.8, 0.45, 0.9],
+    "drawers": 3
+  }
+}
