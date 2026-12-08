@@ -4,8 +4,8 @@ It plans a route on the floor map (see door_crossing.py), then drives it one str
 it turns on the spot until it faces the next waypoint, then drives there, steering as it goes.
 Without a floor map it drives straight to the spot.
 
-When a shut door is in the way, the route ends beside its lever, and the state reports "door" there,
-with the door and the direction to reach in for it in the memory. After the door is open, the flow
+When a shut door is in the way, the route ends in front of it, and the state reports "door" there,
+with the door in the memory, and the reach direction set so that the robot faces the door. After the door is open, the flow
 comes back here: the state then takes up its own reach direction again and plans on from where the robot is.
 """
 
@@ -18,6 +18,9 @@ from egghunt.robot.states.targets import PointFn
 from egghunt.world.world_state import WorldState
 
 ARRIVED = 0.03  # Meters from the goal that count as there.
+# Meters from a door's stance that count as there: the hand is to come out right beside the lever with the arm pulled
+# in, and the robot can't shift sideways once it faces the door.
+DOOR_ARRIVED = 0.01
 PASSED = 0.1  # Meters from a waypoint on the way that count as passed.
 TURN_FIRST = math.radians(20)  # Turn on the spot before driving when the goal is further off to the side.
 
@@ -48,7 +51,9 @@ class DriveTo:
         if route and route.door_to_open:
             memory.door_id = route.door_to_open.id
             memory.approach_before_door = memory.approach
-            memory.approach = route.door_to_open.opens_to
+            # The arm reaches out to the robot's right, so facing the way the door opens means reaching to its right.
+            push_x, push_y = route.door_to_open.opens_to
+            memory.approach = (push_y, -push_x)
             self.arrival = "door"
 
     def update(self, memory: HuntMemory, world: WorldState) -> str | None:
@@ -60,7 +65,8 @@ class DriveTo:
 
         robot = world.robot
         target = self.waypoints[0]
-        close = ARRIVED if len(self.waypoints) == 1 else PASSED
+        last = DOOR_ARRIVED if self.arrival == "door" else ARRIVED
+        close = last if len(self.waypoints) == 1 else PASSED
         if math.hypot(target[0] - robot.x, target[1] - robot.y) < close:
             self.waypoints.pop(0)
             return None if self.waypoints else self.arrival

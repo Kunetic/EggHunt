@@ -8,6 +8,7 @@ import math
 from collections.abc import Callable
 
 from egghunt.prefabs.robot_basket import DROP_SPOTS, is_inside_robot_basket, to_world
+from egghunt.robot.door_crossing import lever_stance, press_spot
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.stretch_geometry import ARM_MAX, ARM_SIDE_REACH, GRASP_ABOVE_LIFT
 from egghunt.world.world_state import WorldState
@@ -32,9 +33,28 @@ def egg_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, f
 
 
 def lever_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
-    """The spot to press on the lever of the door being opened, on the side it's pushed from."""
+    """The spot to press on the lever of the door being opened, on the side it's pushed from (see
+    door_crossing.press_spot)."""
 
-    return world.find_door(memory.door_id).lever_on_push_side()
+    return press_spot(world.find_door(memory.door_id))
+
+
+def door_stance(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """Where the robot parks in front of the door being opened (see door_crossing.lever_stance), on the floor."""
+
+    x, y = lever_stance(world.find_door(memory.door_id))
+    return x, y, 0.0
+
+
+def past_lever(past: float) -> PointFn:
+    """A spot some distance past the lever of the door being opened, toward the door."""
+
+    def spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+        door = world.find_door(memory.door_id)
+        x, y, z = press_spot(door)
+        return x + door.opens_to[0] * past, y + door.opens_to[1] * past, z
+
+    return spot
 
 
 def grip_spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:

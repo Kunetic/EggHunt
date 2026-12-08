@@ -145,7 +145,7 @@ def test_robot_opens_the_door_on_its_way() -> None:
     run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
 
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
-    assert {"door_to_egg_press_lever", "door_to_egg_push_door"} <= states
+    assert {"door_to_egg_press_lever", "door_to_egg_roll_door_open", "door_to_egg_back_away_from_door"} <= states
     assert max(tilts) < 5
     assert math.degrees(data.joint("door1/hinge").qpos[0]) > 60
     assert egg_in_robot_basket(model, data)

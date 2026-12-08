@@ -27,6 +27,11 @@ DOWN_GRASP_ABOVE_LIFT = GRASP_ABOVE_LIFT - 0.244
 # sideways with the arm pulled in; it's as high as with the wrist straight.
 TURNED_FORWARD_REACH = 0.248
 TURNED_SIDE_REACH = ARM_SIDE_REACH - 0.271
+# With the wrist pointing forward and to the left (WRIST_FORWARD_LEFT), the grasp point lies this far forward of the
+# base's center, about 6 cm past the base's front, and this far sideways with the arm pulled in: negative, since it's
+# on the left.
+FORWARD_LEFT_REACH = 0.111
+FORWARD_LEFT_SIDE_REACH = -0.076
 
 # Partial poses: actuator targets that are set together.
 WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0, "wrist_roll": 0.0}
@@ -39,6 +44,15 @@ WRIST_DOWN = {"wrist_yaw": 0.0, "wrist_pitch": -1.57, "wrist_roll": 0.0}
 # a drawer handle's bar. Along the arm, past the grasp point, the gripper's body sticks out about 4.5 cm,
 # and the wrist about 5 cm, 6 to 11 cm above the grasp point.
 WRIST_TURNED = {"wrist_yaw": 1.57, "wrist_pitch": 0.0, "wrist_roll": -1.57}
+# Pointing level along the robot's forward direction, rolled so the fingers close up and down, for a door's lever on
+# the robot's right: the lower finger then lies across the lever. It's WRIST_TURNED, but the grasp point sits this far
+# sideways with the arm pulled in, as measured in the simulation, where the turned wrist sags a little under the hand.
+WRIST_AHEAD = WRIST_TURNED
+AHEAD_SIDE_REACH = 0.134
+# Pointing forward and to the left, with the arm pulled in, for a door's lever on the robot's left; tipped up a little,
+# like WRIST_AHEAD rolled so the fingers close up and down. Pointing that way, the lower finger runs toward the lever's
+# spindle: level, its rubber tip would catch on the lever as it turns down, and jam it.
+WRIST_FORWARD_LEFT = {"wrist_yaw": 2.6, "wrist_pitch": 0.4, "wrist_roll": -1.57}
 # Folded back over the robot's own basket, on the back of the base, and tilted down. Turning between this and
 # WRIST_STOWED, the gripper passes the mast: it does so tilted (WRIST_TILTED_STOWED), since level its fingertips hit it.
 WRIST_OVER_BASKET = {"wrist_yaw": 4.3, "wrist_pitch": -0.67, "wrist_roll": 0.0}

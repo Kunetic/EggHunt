@@ -15,9 +15,9 @@ from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState, DrawerState, ObjectState, RobotState, WorldState
 from scene_toolkit.scene.door_latches import DoorLatch, find_door_latches, is_latched
 
-# Meters from the middle of a lever toward its end, where the robot presses it: far enough out to turn it easily,
-# with room for the fingertips before the end, so they don't slide off.
-LEVER_PRESS_SHIFT = 0.035
+# Meters from the middle of a lever toward its end, where the robot presses it, about 7 cm from the spindle: far
+# enough out to turn it easily, with room before the end, since the hand slides out along the lever as it tips.
+LEVER_PRESS_SHIFT = 0.015
 
 
 def read_world_state(

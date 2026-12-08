@@ -3,9 +3,11 @@
 The floor map doesn't see door leaves (they swing), so a path may run through any doorway.
 For every doorway the path crosses, in order:
 - the robot comes from the side the door opens away from (the push side), and the door is latched
-  or nearly shut: the robot has to open it first, so the route ends at a spot beside its lever;
+  or nearly shut: the robot has to open it first, so the route ends at a spot in front of it (see lever_stance),
+  driving straight toward the door for the last stretch;
 - the door is open enough to pass: the robot drives straight through the doorway, so its body pushes the leaf
-  further open instead of catching on it;
+  further open instead of catching on it. Pushing, it drives on a door's width past the doorway, and plans on around
+  the leaf it pushed open (see block_pushed_leaf);
 - the robot comes from the side the door opens toward (the pull side), and the door isn't wide open:
   the robot can't pull doors, so the doorway counts as blocked and the path is planned around it.
 """
@@ -15,15 +17,30 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from egghunt.robot.path_planner import plan_path
-from egghunt.robot.stretch_geometry import ARM_SIDE_REACH
+from egghunt.robot.stretch_geometry import AHEAD_SIDE_REACH, FORWARD_LEFT_SIDE_REACH
 from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState
 
-NEARLY_SHUT = math.radians(15)  # A pushed door less open than this is opened with the arm first.
+NEARLY_SHUT = math.radians(15)  # A pushed door less open than this is opened with the hand first.
 WIDE_OPEN = math.radians(60)  # A door at least this open can be passed from the side it opens toward.
 PASSAGE_BEFORE = 0.6  # Meters before the doorway where the straight drive through it starts.
-PASSAGE_AFTER = 0.7  # Meters past the doorway where it ends.
-LEVER_STANCE_EXTENSION = 0.08  # Meters the arm is out when it reaches the lever, which sets where the robot parks.
+PASSAGE_AFTER = 0.7  # Meters past the doorway where it ends, coming from the pull side.
+# Meters the robot's center stays from a leaf it pushed open: its turning radius with the gripper folded in, and
+# some room. Pushing, the straight drive also ends this far past the leaf's width beyond the doorway.
+LEAF_CLEARANCE = 0.32
+# The robot, driving through the doorway's middle, leaves the leaf it pushes at least this far open: its side passes
+# about 17 cm from the middle, and the leaf's free edge slides along it.
+PUSHED_LEAF_ANGLES = [math.radians(degrees) for degrees in (70, 75, 80, 85, 90)]
+# Meters in front of the doorway the robot parks to open a door: far enough to turn there without its back corners
+# sweeping into the leaf. It rolls the rest of the way once its hand is out.
+LEVER_STANCE_BACK = 0.4
+# Meters further back the straight drive up to the stance starts: arriving head on, the robot is off to the side
+# hardly at all, which it couldn't make up for once it faces the door.
+STANCE_RUN_UP = 0.3
+# Meters further out along a lever on the robot's right, toward its end, the hand presses than the lever spot the
+# world state gives. That lever points left, and the hand, with the arm all the way in, can't slide out along it as
+# it turns down, so pressing nearer the end is safe, and lighter.
+RIGHT_LEVER_FURTHER_OUT = 0.025
 
 Point = tuple[float, float]
 
@@ -55,13 +72,19 @@ def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, 
             continue
 
         if pushing and (door.latched or door.angle < NEARLY_SHUT):
-            to_stance = plan_path(blocked_map, start, lever_stance(door))
+            stance = lever_stance(door)
+            run_up = (stance[0] - door.opens_to[0] * STANCE_RUN_UP, stance[1] - door.opens_to[1] * STANCE_RUN_UP)
+            to_run_up = plan_path(blocked_map, start, run_up)
+            if to_run_up:
+                return Route([*to_run_up, stance], door)
+            to_stance = plan_path(blocked_map, start, stance)
             return Route(to_stance, door) if to_stance else None
 
-        # Drive straight through the doorway, then plan on from the other side.
+        # Drive straight through the doorway, then plan on from the other side, around a leaf pushed open.
         before, after = passage(door, pushing)
         to_before = plan_path(blocked_map, start, before)
-        onward = plan_route(blocked_map, doors, after, goal)
+        beyond = block_pushed_leaf(blocked_map, door) if pushing else blocked_map
+        onward = plan_route(beyond, doors, after, goal)
         if to_before is None or onward is None:
             return None
         return Route([*to_before, after, *onward.waypoints], onward.door_to_open)
@@ -91,13 +114,49 @@ def segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool:
     return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
 
 
-def lever_stance(door: DoorState) -> Point:
-    """Where the robot parks to press the lever: on the push side, an arm's length back from it."""
+def lever_on_left(door: DoorState) -> bool:
+    """Tell whether the lever lies left of the doorway's middle, seen from the side the door is pushed from."""
 
     x, y, _ = door.lever_on_push_side()
-    distance = ARM_SIDE_REACH + LEVER_STANCE_EXTENSION
+    middle_x, middle_y = door.middle
+    push_x, push_y = door.opens_to
 
-    return x - door.opens_to[0] * distance, y - door.opens_to[1] * distance
+    return (x - middle_x) * push_y - (y - middle_y) * push_x < 0
+
+
+def press_spot(door: DoorState) -> tuple[float, float, float]:
+    """Where the hand presses the door's lever, on the side the door is pushed from."""
+
+    x, y, z = door.lever_on_push_side()
+    if lever_on_left(door):
+        return x, y, z
+
+    # The robot faces the way the door opens; its left is a quarter turn to the left of that.
+    push_x, push_y = door.opens_to
+    return x - push_y * RIGHT_LEVER_FURTHER_OUT, y + push_x * RIGHT_LEVER_FURTHER_OUT, z
+
+
+def lever_stance(door: DoorState) -> Point:
+    """Where the robot parks to open the door: on the push side, LEVER_STANCE_BACK in front of the doorway, and
+    sideways where its hand, pointing at the door with the arm pulled in, comes out beside the lever.
+
+    The robot faces the door. The hand points ahead for a lever on the right, and forward and to the left for one
+    on the left, since the arm only reaches out to the right. With the arm in, the robot stays as far from the door's
+    frame as it can. Parked a little off, the arm reaches out to make up for it when the hand is short of the lever;
+    when the hand is past it, it presses the lever a little nearer the spindle, which still works.
+    """
+
+    x, y, _ = press_spot(door)
+    middle_x, middle_y = door.middle
+    push_x, push_y = door.opens_to
+    right_x, right_y = push_y, -push_x
+    side_reach = FORWARD_LEFT_SIDE_REACH if lever_on_left(door) else AHEAD_SIDE_REACH
+    across = (x - middle_x) * right_x + (y - middle_y) * right_y - side_reach
+
+    return (
+        middle_x - push_x * LEVER_STANCE_BACK + right_x * across,
+        middle_y - push_y * LEVER_STANCE_BACK + right_y * across,
+    )
 
 
 def passage(door: DoorState, pushing: bool) -> tuple[Point, Point]:
@@ -106,8 +165,35 @@ def passage(door: DoorState, pushing: bool) -> tuple[Point, Point]:
     x, y = door.middle
     sign = 1 if pushing else -1  # Pushing, the robot drives the way the door opens.
     nx, ny = door.opens_to[0] * sign, door.opens_to[1] * sign
+    # Pushing, the leaf ends up on the far side: the robot drives on past it before it turns.
+    past = math.dist(door.hinge, door.free_edge) + LEAF_CLEARANCE if pushing else PASSAGE_AFTER
 
-    return (x - nx * PASSAGE_BEFORE, y - ny * PASSAGE_BEFORE), (x + nx * PASSAGE_AFTER, y + ny * PASSAGE_AFTER)
+    return (x - nx * PASSAGE_BEFORE, y - ny * PASSAGE_BEFORE), (x + nx * past, y + ny * past)
+
+
+def block_pushed_leaf(floor_map: FloorMap, door: DoorState) -> FloorMap:
+    """Return a copy of the map with the room a pushed-open leaf takes blocked, LEAF_CLEARANCE around it, wherever
+    between PUSHED_LEAF_ANGLES the robot leaves it."""
+
+    blocked = floor_map.blocked.copy()
+    rows, columns = blocked.shape
+    reach = math.ceil(LEAF_CLEARANCE / floor_map.cell_size)
+    width = math.dist(door.hinge, door.free_edge)
+    along_x, along_y = (door.free_edge[0] - door.hinge[0]) / width, (door.free_edge[1] - door.hinge[1]) / width
+    steps = max(1, int(width / (floor_map.cell_size / 2)))
+
+    for angle in PUSHED_LEAF_ANGLES:
+        leaf_x = along_x * math.cos(angle) + door.opens_to[0] * math.sin(angle)
+        leaf_y = along_y * math.cos(angle) + door.opens_to[1] * math.sin(angle)
+        for step in range(steps + 1):
+            x, y = door.hinge[0] + leaf_x * width * step / steps, door.hinge[1] + leaf_y * width * step / steps
+            row, column = floor_map.cell_at(x, y)
+            for near_row in range(max(row - reach, 0), min(row + reach + 1, rows)):
+                for near_column in range(max(column - reach, 0), min(column + reach + 1, columns)):
+                    if math.dist((x, y), floor_map.center_of(near_row, near_column)) <= LEAF_CLEARANCE:
+                        blocked[near_row, near_column] = True
+
+    return replace(floor_map, blocked=blocked)
 
 
 def block_doorway(floor_map: FloorMap, door: DoorState) -> FloorMap:

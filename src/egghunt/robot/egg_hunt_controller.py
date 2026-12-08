@@ -9,21 +9,23 @@ free again, and the hunt ends once all eggs are in.
 If the egg slips out of the hand, or the grip misses it, the robot pulls its arm back
 and tries again, as long as the egg is still up on a surface. When it gives up on an egg, it goes on with the
 others, and the hunt fails in the end.
-A shut door on the way is opened with the arm: press its lever down, push the leaf open, and drive on
-through it (see opening_door).
+A shut door on the way is opened facing it: press its lever down with the hand, push the leaf a little open by
+rolling into it, and drive on through it (see opening_door).
 An egg in a drawer is fetched from the drawer's front: the robot grips the drawer's handle and pulls the drawer
 open, picks the egg from above, puts it in the robot's basket, and bumps the drawer shut again before leaving,
 since it can't turn on the spot beside an open drawer (see fetching_from_drawer).
 """
 
+import math
+
 from egghunt.prefabs.egg import EGG_RADIUS
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.state_machine import FAILED, FINISHED, Flow, StateMachine
-from egghunt.robot.states.check_door import CheckDoor
 from egghunt.robot.states.check_drawer import CheckDrawer
 from egghunt.robot.states.check_dropped_egg import CheckDroppedEgg
 from egghunt.robot.states.check_grip import CheckGrip
 from egghunt.robot.states.check_robot_basket import CheckRobotBasket
+from egghunt.robot.states.choose_door_hand import ChooseDoorHand
 from egghunt.robot.states.choose_egg import ChooseEgg
 from egghunt.robot.states.drive_to import DriveTo
 from egghunt.robot.states.face_side import FaceSide
@@ -33,9 +35,11 @@ from egghunt.robot.states.line_up_over_basket import LineUpOverBasket
 from egghunt.robot.states.move_arm import MoveArm
 from egghunt.robot.states.move_lift import MoveLift
 from egghunt.robot.states.press_lever import PressLever
+from egghunt.robot.states.roll_door_open import RollDoorOpen
 from egghunt.robot.states.set_pose import SetPose
 from egghunt.robot.states.targets import (
     beside,
+    door_stance,
     drawer_front,
     drop_spot,
     egg_position,
@@ -47,6 +51,7 @@ from egghunt.robot.states.targets import (
     lever_position,
     lowering_held_egg_to,
     no_further_than,
+    past_lever,
     pulled_open,
     raised_by,
     reach_from_grasp,
@@ -56,7 +61,6 @@ from egghunt.robot.states.targets import (
 )
 from egghunt.robot.states.where_is_egg import WhereIsEgg
 from egghunt.robot.stretch_geometry import (
-    ARM_MAX,
     DOWN_GRASP_ABOVE_LIFT,
     GRASP_ABOVE_LIFT,
     GRIPPER_AJAR,
@@ -65,7 +69,9 @@ from egghunt.robot.stretch_geometry import (
     LIFT_MIN_FOR_STOWING,
     TURNED_FORWARD_REACH,
     TURNED_SIDE_REACH,
+    WRIST_AHEAD,
     WRIST_DOWN,
+    WRIST_FORWARD_LEFT,
     WRIST_OVER_BASKET,
     WRIST_STOWED,
     WRIST_STRAIGHT,
@@ -82,13 +88,18 @@ PICK_UP_HEIGHT = 0.15  # Meters the egg is lifted off the table.
 WRIST_SECONDS = 2.5  # Time for the wrist to fold in or out.
 GRIP_SECONDS = 1.5  # Time for the fingers to close firmly or open.
 RISE_AFTER_DROP = 0.1  # Meters the hand rises after losing the egg, to pull back clear of the table.
-LEVER_CLEARANCE = 0.06  # Meters the hand stays above a door's lever while reaching over it.
+LEVER_CLEARANCE = 0.06  # Meters the hand stays above a door's lever while rolling up to it.
+# Meters past the lever, toward the door, the grasp point presses at: the lever then lies under the lower finger's
+# smooth shank. Under the rubber tip, it can't slide along the tip as it turns down, and jams before the latch lets go.
+LEVER_PAST = 0.03
 # Meters below the lever's resting height the hand aims for while pressing it. The lift pushes harder the further
 # it's held above its target, so this lies well below where the latch lets go, about 6 cm down.
 LEVER_PRESS = 0.2
-# Meters per second the arm pushes a door open at: slowly, since the push leans the robot back on its wheels.
-DOOR_PUSH_SPEED = 0.05
-LEVER_PAST = 0.03  # Meters past the lever's middle to reach, so the fingertips come down on it, not in front of it.
+# Meters per second the hand comes down on a door's lever at: slowly, so the lever turns down smoothly under the hand
+# instead of jolting it off.
+LEVER_PRESS_SPEED = 0.03
+DOOR_AJAR = math.radians(5)  # Open this far, the latch can't catch again, and the hand lets go of the lever.
+DOOR_PUSHED_OPEN = math.radians(20)  # Open this far, the door is left for the robot's body to push on through.
 # Fetching from a drawer. Heights are of the grasp point; pointing down, it's at the fingertips.
 DRAWER_GRIP_EXTENSION = 0.435  # Meters the arm is out when it grips the handle, which sets where the robot parks.
 HANDLE_GRIP_OPEN = {"gripper": 0.02}  # Fingertips about 3 cm above and below the grasp point, around a handle's bar.
@@ -342,40 +353,59 @@ def fetching_from_drawer() -> Flow:
 def opening_door(name: str, back_to: str) -> Flow:
     """Return the states that open the memory's door, starting with the state called name, then go back_to.
 
-    The robot stands beside the lever, on the side the door is pushed open from. It turns its arm toward the door,
-    lines up with the lever, reaches over it with the gripper closed, and presses it down until the latch lets go.
-    With the lever held down it pushes the leaf open with the arm, then lifts off and folds the arm in.
-    The hand is empty, since a carried egg rides in the robot's basket: the gripper closes to press and opens again.
+    The robot has parked in front of the door, on the side it's pushed open from (see door_crossing.lever_stance).
+    It faces the door and points its closed hand at it: ahead for a lever on its right, or forward and to the left
+    for one on its left. It reaches out beside the lever, rolls until the hand is right above it, and presses it down
+    until the latch lets go. With the lever held down, it rolls on into the door until the latch can't catch again,
+    lifts the hand off the lever and rolls on, pushing the door a little open with the hand: the hand is just ahead
+    of the base, so the push leans the robot back onto its wide back and hardly tips it. Then it folds the hand in
+    and backs out to where it parked; driving on, it goes straight through the doorway's middle, and its body pushes
+    the door the rest of the way.
     """
 
     def step(part: str) -> str:
         return f"{name}_{part}"
 
     return {
-        name: (FaceSide(), {"done": step("line_up_with_lever")}),
-        step("line_up_with_lever"): (LineUp(lever_position), {"done": step("raise_above_lever")}),
+        name: (FaceSide(), {"done": step("raise_above_lever")}),
         step("raise_above_lever"): (
             MoveLift(height_above(lever_position, LEVER_CLEARANCE)),
-            {"done": step("unstow_at_door")},
+            {"done": step("choose_hand")},
         ),
-        step("unstow_at_door"): (
-            SetPose({**WRIST_STRAIGHT, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
-            {"done": step("reach_over_lever")},
+        step("choose_hand"): (ChooseDoorHand(), {"right": step("point_ahead"), "left": step("point_forward_left")}),
+        step("point_ahead"): (
+            SetPose({**WRIST_AHEAD, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
+            {"done": step("reach_beside_lever")},
         ),
-        step("reach_over_lever"): (MoveArm(reach_to(lever_position, LEVER_PAST)), {"done": step("press_lever")}),
+        step("point_forward_left"): (
+            SetPose({**WRIST_FORWARD_LEFT, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
+            {"done": step("reach_beside_lever")},
+        ),
+        # Set the reach from where the hand really is, and roll until it's right above the lever.
+        step("reach_beside_lever"): (MoveArm(reach_from_grasp(lever_position)), {"done": step("roll_to_lever")}),
+        step("roll_to_lever"): (LineUp(past_lever(LEVER_PAST), from_grasp=True), {"done": step("press_lever")}),
         step("press_lever"): (
-            PressLever(height_above(lever_position, -LEVER_PRESS)),
-            {"unlatched": step("push_door"), "missed": FAILED},
+            PressLever(height_above(lever_position, -LEVER_PRESS), speed=LEVER_PRESS_SPEED),
+            {"unlatched": step("roll_door_open"), "missed": FAILED},
         ),
-        step("push_door"): (MoveArm(fixed(ARM_MAX), DOOR_PUSH_SPEED), {"done": step("check_door")}),
-        step("check_door"): (CheckDoor(), {"open": step("lift_off_lever"), "stuck": FAILED}),
-        # Back up to the height it reached over the lever at, so pulling the arm in doesn't catch the lever.
+        # Roll into the door with the lever held down until the latch can't catch again, then rise clear of the
+        # lever and roll on, pushing the leaf with the fingertips: held down any longer, the lever turns away with the
+        # leaf, slides along the finger to its rubber tip and wedges there.
+        step("roll_door_open"): (RollDoorOpen(DOOR_AJAR), {"open": step("lift_off_lever"), "stuck": FAILED}),
         step("lift_off_lever"): (
             MoveLift(height_above(lever_position, LEVER_CLEARANCE)),
-            {"done": step("retract_from_door")},
+            {"done": step("push_door_open")},
         ),
+        step("push_door_open"): (RollDoorOpen(DOOR_PUSHED_OPEN), {"open": step("retract_from_door"), "stuck": FAILED}),
+        # Pull the arm in and fold the hand in, open again.
         step("retract_from_door"): (MoveArm(retracted), {"done": step("stow_after_door")}),
-        step("stow_after_door"): (SetPose({**WRIST_STOWED, **GRIPPER_OPENED}, WRIST_SECONDS), {"done": back_to}),
+        step("stow_after_door"): (
+            SetPose({**WRIST_STOWED, **GRIPPER_OPENED}, WRIST_SECONDS),
+            {"done": step("back_away_from_door")},
+        ),
+        # Back straight out to where it parked: off to the lever's side, driving on from right there, the robot would
+        # catch the door's frame. From the stance, the way on runs straight through the doorway's middle.
+        step("back_away_from_door"): (LineUp(door_stance), {"done": back_to}),
     }
 
 
