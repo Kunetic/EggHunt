@@ -13,8 +13,8 @@ from collections import Counter
 
 import mujoco
 
-from egghunt.layout.layout_file import Furniture, Layout
-from egghunt.scene.wall_geometry import Box, Gap, calculate_wall_boxes
+from scene_toolkit.layout.layout_file import Furniture, Layout
+from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
 TABLE_TOP_THICKNESS = 0.04
@@ -29,7 +29,7 @@ def build_scene(layout: Layout) -> mujoco.MjSpec:
     """Turn a layout into a MuJoCo scene of the empty apartment."""
 
     scene = mujoco.MjSpec()
-    scene.modelname = "egghunt"
+    scene.modelname = "scene"
 
     add_floor_and_light(scene, layout)
     add_walls(scene, layout)

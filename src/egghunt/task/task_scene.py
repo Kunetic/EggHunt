@@ -5,12 +5,12 @@ from pathlib import Path
 
 import mujoco
 
-from egghunt.layout.layout_file import Layout, load_layout
 from egghunt.robot.stretch_model import attach_robot, find_stretch_xml
 from egghunt.scene.basket import add_basket
-from egghunt.scene.scene_builder import build_scene
 from egghunt.task.table_egg import TableEgg, place_egg_on_table
 from egghunt.task.task_file import Task, load_task
+from scene_toolkit.layout.layout_file import Layout, load_layout
+from scene_toolkit.scene.scene_builder import build_scene
 
 
 @dataclass(frozen=True)

@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 import mujoco
 
-from egghunt.layout.layout_file import Furniture
 from egghunt.scene.egg import EGG_RADIUS, add_egg
+from scene_toolkit.layout.layout_file import Furniture
 
 EDGE_INSET = 0.1  # Meters between the table's edge and the egg's center.
 DROP_HEIGHT = 0.005  # Meters above the table top, so the egg settles onto it.

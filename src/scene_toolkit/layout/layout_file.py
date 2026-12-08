@@ -13,7 +13,7 @@ import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from egghunt.json_files import save_json
+from scene_toolkit.json_files import save_json
 
 LAYOUT_VERSION = 1
 

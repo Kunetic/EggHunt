@@ -6,7 +6,7 @@ Each kind of item has its own set of fields that may be changed.
 
 from dataclasses import replace
 
-from egghunt.layout.layout_file import Furniture, Layout
+from scene_toolkit.layout.layout_file import Furniture, Layout
 
 # The fields the editor may change, per kind of item.
 EDITABLE_FIELDS = {

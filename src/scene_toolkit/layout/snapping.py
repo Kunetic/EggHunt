@@ -9,7 +9,7 @@ All distances are in meters.
 import math
 from dataclasses import dataclass
 
-from egghunt.layout.layout_file import Layout, Node, Wall
+from scene_toolkit.layout.layout_file import Layout, Node, Wall
 
 GRID_SIZE = 0.1
 

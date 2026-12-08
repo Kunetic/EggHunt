@@ -7,9 +7,9 @@ import math
 
 import mujoco
 
-from egghunt.scene.scene_builder import add_box, yaw_to_quat
-from egghunt.scene.wall_geometry import Box
 from egghunt.task.task_file import Basket
+from scene_toolkit.scene.scene_builder import add_box, yaw_to_quat
+from scene_toolkit.scene.wall_geometry import Box
 
 BASKET_ID = "basket"
 INNER_SIZE = 0.30  # Meters across the inside, both ways.

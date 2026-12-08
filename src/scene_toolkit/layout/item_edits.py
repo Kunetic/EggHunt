@@ -9,9 +9,9 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TypeVar
 
-from egghunt.layout.layout_file import Furniture, Layout, Opening
-from egghunt.layout.snapping import GRID_SIZE, find_nearest_wall
-from egghunt.layout.wall_edits import delete_node, delete_wall, find_wall
+from scene_toolkit.layout.layout_file import Furniture, Layout, Opening
+from scene_toolkit.layout.snapping import GRID_SIZE, find_nearest_wall
+from scene_toolkit.layout.wall_edits import delete_node, delete_wall, find_wall
 
 # Sizes of new doors and windows, in meters.
 OPENING_DEFAULTS = {

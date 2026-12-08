@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from egghunt.scene.wall_geometry import Box, Gap, calculate_wall_boxes
+from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
 THICKNESS = 0.1
 HEIGHT = 2.5

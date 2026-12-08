@@ -4,8 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.layout.item_edits import add_opening, delete_item, move_item, move_opening, resize_opening, rotate_item
-from egghunt.layout.layout_file import check_layout, load_layout
+from scene_toolkit.layout.item_edits import (
+    add_opening,
+    delete_item,
+    move_item,
+    move_opening,
+    resize_opening,
+    rotate_item,
+)
+from scene_toolkit.layout.layout_file import check_layout, load_layout
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 RADIUS = 0.15

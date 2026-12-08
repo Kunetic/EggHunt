@@ -12,7 +12,7 @@ import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from egghunt.json_files import save_json
+from scene_toolkit.json_files import save_json
 
 TASK_VERSION = 1
 

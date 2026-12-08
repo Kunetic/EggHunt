@@ -1,1 +1,1 @@
-"""Scene building: turns layouts into MuJoCo scenes and shows them in Studio."""
+"""EggHunt's scene parts, like the egg and the basket, and its Studio plugin."""

@@ -9,8 +9,14 @@ Every function returns a new layout; the old one is left unchanged, which makes 
 import math
 from dataclasses import replace
 
-from egghunt.layout.layout_file import Layout, Node, Opening, Wall
-from egghunt.layout.snapping import GRID_SIZE, Snap, project_onto_segment, snap_angle, snap_point
+from scene_toolkit.layout.layout_file import Layout, Node, Opening, Wall
+from scene_toolkit.layout.snapping import (
+    GRID_SIZE,
+    Snap,
+    project_onto_segment,
+    snap_angle,
+    snap_point,
+)
 
 DEFAULT_THICKNESS = 0.1
 DEFAULT_HEIGHT = 2.5

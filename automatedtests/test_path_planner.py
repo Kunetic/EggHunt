@@ -6,10 +6,10 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from egghunt.layout.layout_file import load_layout
 from egghunt.robot.path_planner import plan_path
-from egghunt.scene.scene_builder import build_scene
 from egghunt.world.floor_map import FloorMap, build_floor_map
+from scene_toolkit.layout.layout_file import load_layout
+from scene_toolkit.scene.scene_builder import build_scene
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 

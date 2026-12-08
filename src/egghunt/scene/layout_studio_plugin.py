@@ -11,11 +11,11 @@ from pathlib import Path
 import mujoco
 from mujoco.studio import messages, plugin
 
-from egghunt.layout.layout_file import load_layout
 from egghunt.robot.stretch_model import find_stretch_xml
-from egghunt.scene.scene_builder import build_scene
 from egghunt.task.task_file import is_task_file, load_task
 from egghunt.task.task_scene import load_task_scene
+from scene_toolkit.layout.layout_file import load_layout
+from scene_toolkit.scene.scene_builder import build_scene
 
 
 class LayoutScenePlugin(plugin.SimPlugin):

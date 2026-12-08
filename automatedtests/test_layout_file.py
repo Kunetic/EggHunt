@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.layout.layout_file import load_layout
+from scene_toolkit.layout.layout_file import load_layout
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 

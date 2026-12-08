@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from egghunt.editor.editor_session import Document, EditorSession
-from egghunt.layout.layout_file import Layout, load_layout
-from egghunt.layout.wall_edits import add_wall
 from egghunt.task.task_edits import move_task_item
 from egghunt.task.task_file import load_task
+from scene_toolkit.layout.layout_file import Layout, load_layout
+from scene_toolkit.layout.wall_edits import add_wall
 
 DATA = Path(__file__).parent / "data"
 TEST_ROOM = DATA / "test_room.json"

@@ -5,8 +5,8 @@ from pathlib import Path
 import mujoco
 import pytest
 
-from egghunt.layout.layout_file import load_layout
-from egghunt.scene.scene_builder import WALL_GROUP, build_scene
+from scene_toolkit.layout.layout_file import load_layout
+from scene_toolkit.scene.scene_builder import WALL_GROUP, build_scene
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 
