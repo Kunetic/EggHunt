@@ -19,6 +19,7 @@ since it can't turn on the spot beside an open drawer (see fetching_from_drawer)
 import math
 
 from egghunt.prefabs.egg import EGG_RADIUS
+from egghunt.robot.door_crossing import lever_on_left
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.state_machine import FAILED, FINISHED, Flow, StateMachine
 from egghunt.robot.states.check_drawer import CheckDrawer
@@ -101,7 +102,12 @@ LEVER_PRESS = 0.2
 # Meters per second the hand comes down on a door's lever at: slowly, so the lever turns down smoothly under the hand
 # instead of jolting it off.
 LEVER_PRESS_SPEED = 0.03
-DOOR_AJAR = math.radians(5)  # Open this far, the latch can't catch again, and the hand lets go of the lever.
+# Open this far, the latch can't catch again, and the hand lets go of a door's lever. A lever on the robot's left
+# turns away with the leaf, slides along the finger to its rubber tip and wedges there from about 3 degrees open, so
+# it's let go early; one on its right stays on the finger, but let go that early, the hand, still holding the lever by
+# friction, would pull the leaf back as the base settles, and the latch would catch again.
+DOOR_AJAR_LEFT = math.radians(2.5)
+DOOR_AJAR_RIGHT = math.radians(5)
 DOOR_PUSHED_OPEN = math.radians(20)  # Open this far, the door is left for the robot's body to push on through.
 # Fetching from a drawer. Heights are of the grasp point; pointing down, it's at the fingertips.
 DRAWER_GRIP_EXTENSION = 0.435  # Meters the arm is out when it grips the handle, which sets where the robot parks.
@@ -389,6 +395,9 @@ def opening_door(name: str, back_to: str) -> Flow:
     the door the rest of the way.
     """
 
+    def door_ajar(memory: HuntMemory, world: WorldState) -> float:
+        return DOOR_AJAR_LEFT if lever_on_left(world.find_door(memory.door_id)) else DOOR_AJAR_RIGHT
+
     def step(part: str) -> str:
         return f"{name}_{part}"
 
@@ -417,12 +426,15 @@ def opening_door(name: str, back_to: str) -> Flow:
         # Roll into the door with the lever held down until the latch can't catch again, then rise clear of the
         # lever and roll on, pushing the leaf with the fingertips: held down any longer, the lever turns away with the
         # leaf, slides along the finger to its rubber tip and wedges there.
-        step("roll_door_open"): (RollDoorOpen(DOOR_AJAR), {"open": step("lift_off_lever"), "stuck": FAILED}),
+        step("roll_door_open"): (RollDoorOpen(door_ajar), {"open": step("lift_off_lever"), "stuck": FAILED}),
         step("lift_off_lever"): (
             MoveLift(height_above(lever_position, LEVER_CLEARANCE)),
             {"done": step("push_door_open")},
         ),
-        step("push_door_open"): (RollDoorOpen(DOOR_PUSHED_OPEN), {"open": step("retract_from_door"), "stuck": FAILED}),
+        step("push_door_open"): (
+            RollDoorOpen(fixed(DOOR_PUSHED_OPEN)),
+            {"open": step("retract_from_door"), "stuck": FAILED},
+        ),
         # Pull the arm in and fold the hand in, open again.
         step("retract_from_door"): (MoveArm(retracted), {"done": step("stow_after_door")}),
         step("stow_after_door"): (
