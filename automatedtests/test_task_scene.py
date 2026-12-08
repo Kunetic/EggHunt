@@ -5,8 +5,8 @@ from pathlib import Path
 import mujoco
 import pytest
 
+from egghunt.prefabs.basket import BASKET_ID
 from egghunt.robot.stretch_model import find_stretch_xml
-from egghunt.scene.basket import BASKET_ID
 from egghunt.task.task_scene import TaskScene, load_task_scene
 
 TEST_TASK = Path(__file__).parent / "data" / "test_task.json"

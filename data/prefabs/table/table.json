@@ -1,0 +1,6 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.table:build_table",
+  "params": {
+    "size": [1.2, 0.8, 0.75]
+  }
+}

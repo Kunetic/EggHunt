@@ -1,6 +1,6 @@
 """Tests for telling whether an egg is inside the basket."""
 
-from egghunt.scene.basket import HEIGHT, INNER_SIZE, is_inside_basket
+from egghunt.prefabs.basket import HEIGHT, INNER_SIZE, is_inside_basket
 from egghunt.task.task_file import Basket
 
 

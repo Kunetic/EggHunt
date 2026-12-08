@@ -10,11 +10,11 @@ from pathlib import Path
 import mujoco
 import pytest
 
+from egghunt.prefabs.basket import BASKET_ID, is_inside_basket
+from egghunt.prefabs.egg import EGG_RADIUS
 from egghunt.robot.control_loop import run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
-from egghunt.scene.basket import BASKET_ID, is_inside_basket
-from egghunt.scene.egg import EGG_RADIUS
 from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_world_state
 
@@ -96,7 +96,7 @@ def move_egg_once(hunt: StateMachine, data: mujoco.MjData, state: str, position:
     def move() -> None:
         nonlocal moved
         if not moved and hunt.current == state:
-            joint = data.joint("egg1_joint")
+            joint = data.joint("egg1/joint")
             joint.qpos[:3] = position
             joint.qvel[:] = 0.0
             moved = True

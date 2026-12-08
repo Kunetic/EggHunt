@@ -18,11 +18,11 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 
+from egghunt.prefabs.basket import BASKET_ID, is_inside_basket
 from egghunt.robot.control_loop import CONTROL_RATE, run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
 from egghunt.robot.stretch_model import ROBOT_PREFIX
-from egghunt.scene.basket import BASKET_ID, is_inside_basket
 from egghunt.task.task_scene import TaskScene, load_task_scene
 
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.

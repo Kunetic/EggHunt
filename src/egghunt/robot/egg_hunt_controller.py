@@ -8,6 +8,7 @@ If the egg slips out of the hand, or the grip misses it, the robot pulls its arm
 and tries again, as long as the egg is still up on a surface.
 """
 
+from egghunt.prefabs.basket import HEIGHT as BASKET_HEIGHT
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.state_machine import FAILED, FINISHED, Flow, StateMachine
 from egghunt.robot.states.aim_at import AimAt
@@ -37,7 +38,6 @@ from egghunt.robot.stretch_geometry import (
     WRIST_STOWED,
     WRIST_STRAIGHT,
 )
-from egghunt.scene.basket import HEIGHT as BASKET_HEIGHT
 from egghunt.task.table_egg import TableEgg
 from egghunt.world.world_events import DROPPED
 

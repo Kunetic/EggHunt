@@ -22,16 +22,19 @@ EGG_CONTACT_DIMENSIONS = 6  # Sliding, twisting and rolling friction.
 LYING_QUAT = [math.cos(math.pi / 4), math.sin(math.pi / 4), 0.0, 0.0]
 
 
-def add_egg(scene: mujoco.MjSpec, egg_id: str, position: tuple[float, float, float]) -> None:
-    """Add an egg lying on its side, with its center at a position in meters."""
+def build_egg() -> mujoco.MjSpec:
+    """Build an egg lying on its side, with its center at the origin, free to move."""
 
-    body = scene.worldbody.add_body(name=egg_id, pos=list(position), quat=LYING_QUAT)
-    body.add_freejoint(name=f"{egg_id}_joint")
+    spec = mujoco.MjSpec()
+    body = spec.worldbody.add_body(name="egg", quat=LYING_QUAT)
+    body.add_freejoint(name="joint")
     body.add_geom(
-        name=f"{egg_id}_shell",
+        name="shell",
         type=mujoco.mjtGeom.mjGEOM_ELLIPSOID,
         size=[EGG_RADIUS, EGG_RADIUS, EGG_HALF_LENGTH],
         mass=EGG_MASS,
         rgba=EGG_COLOR,
         condim=EGG_CONTACT_DIMENSIONS,
     )
+
+    return spec

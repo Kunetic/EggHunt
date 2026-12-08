@@ -1,8 +1,10 @@
-"""Builds a MuJoCo scene from a layout: the empty apartment, without robot or eggs.
+"""Builds a MuJoCo scene from a layout: the apartment, with nothing in it that belongs to a task.
 
 It takes a layout (walls, doors, windows, furniture) and returns a MuJoCo model
-specification (MjSpec). The task adds the robot, the basket and the eggs to it.
+specification (MjSpec), plus where each piece of furniture ended up.
+A task can then add its own things, like a robot, to the scene.
 Walls with doors and windows are cut into boxes by wall_geometry.
+Each piece of furniture is a prefab, found by its type in a prefab library.
 
 Walls and corner posts are in geom group 1, so viewers can hide them
 (in MuJoCo's viewer, press 1) to look into the rooms.
@@ -10,23 +12,31 @@ Walls and corner posts are in geom group 1, so viewers can hide them
 
 import math
 from collections import Counter
+from dataclasses import dataclass
 
 import mujoco
 
 from scene_toolkit.layout.layout_file import Furniture, Layout
+from scene_toolkit.prefabs.prefab_library import PrefabLibrary
+from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, load_prefab, place_prefab
+from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
-TABLE_TOP_THICKNESS = 0.04
-TABLE_LEG_WIDTH = 0.05
 WALL_GROUP = 1
-
 WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
-WOOD_COLOR = [0.55, 0.38, 0.22, 1.0]
 
 
-def build_scene(layout: Layout) -> mujoco.MjSpec:
-    """Turn a layout into a MuJoCo scene of the empty apartment."""
+@dataclass(frozen=True)
+class BuiltScene:
+    """A scene, ready to have more added and then be compiled, with the furniture placed in it by id."""
+
+    spec: mujoco.MjSpec
+    furniture: dict[str, PlacedPrefab]
+
+
+def build_scene(layout: Layout, library: PrefabLibrary) -> BuiltScene:
+    """Turn a layout into a MuJoCo scene of the apartment and its furniture."""
 
     scene = mujoco.MjSpec()
     scene.modelname = "scene"
@@ -34,9 +44,9 @@ def build_scene(layout: Layout) -> mujoco.MjSpec:
     add_floor_and_light(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
-    add_furniture(scene, layout.furniture)
+    furniture = add_furniture(scene, layout.furniture, library)
 
-    return scene
+    return BuiltScene(scene, furniture)
 
 
 def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
@@ -113,60 +123,17 @@ def add_corner_posts(scene: mujoco.MjSpec, layout: Layout) -> None:
         add_box(scene.worldbody, f"post_{node_id}", post, WALL_COLOR, WALL_GROUP)
 
 
-def add_furniture(scene: mujoco.MjSpec, furniture: list[Furniture]) -> None:
-    """Add every piece of furniture as a fixed body.
+def add_furniture(
+    scene: mujoco.MjSpec, furniture: list[Furniture], library: PrefabLibrary
+) -> dict[str, PlacedPrefab]:
+    """Place every piece of furniture as a prefab of its type, and return them by id.
 
-    Tables get a top and four legs, so things can be hidden underneath.
-    Other furniture types are plain boxes for now.
+    The piece's size is handed to the prefab as its "size" setting.
     """
 
+    placed = {}
     for piece in furniture:
-        width, depth, height = piece.size
-        body = scene.worldbody.add_body(
-            name=piece.id, pos=[piece.x, piece.y, 0], quat=yaw_to_quat(math.radians(piece.rotation))
-        )
+        prefab = load_prefab(library.find(piece.type), {"size": list(piece.size)})
+        placed[piece.id] = place_prefab(scene, prefab, piece.id, (piece.x, piece.y, 0.0), math.radians(piece.rotation))
 
-        if piece.type == "table":
-            add_table_parts(body, piece.id, width, depth, height)
-        else:
-            block = Box(center=(0, 0, height / 2), half_size=(width / 2, depth / 2, height / 2), yaw=0.0)
-            add_box(body, f"{piece.id}_block", block, WOOD_COLOR)
-
-
-def add_table_parts(body: mujoco.MjsBody, name: str, width: float, depth: float, height: float) -> None:
-    """Build a table from a top and four legs, standing around the body's origin."""
-
-    # The top sits at the full table height.
-    top_half = (width / 2, depth / 2, TABLE_TOP_THICKNESS / 2)
-    add_box(body, f"{name}_top", Box((0, 0, height - TABLE_TOP_THICKNESS / 2), top_half, 0.0), WOOD_COLOR)
-
-    # One leg under each corner of the top.
-    leg_height = height - TABLE_TOP_THICKNESS
-    leg_half = (TABLE_LEG_WIDTH / 2, TABLE_LEG_WIDTH / 2, leg_height / 2)
-    corner_x, corner_y = width / 2 - TABLE_LEG_WIDTH / 2, depth / 2 - TABLE_LEG_WIDTH / 2
-    for index, (sign_x, sign_y) in enumerate([(1, 1), (1, -1), (-1, 1), (-1, -1)]):
-        leg = Box((sign_x * corner_x, sign_y * corner_y, leg_height / 2), leg_half, 0.0)
-        add_box(body, f"{name}_leg_{index}", leg, WOOD_COLOR)
-
-
-def add_box(body: mujoco.MjsBody, name: str, box: Box, color: list[float], group: int = 0) -> None:
-    """Add a box shape to a body, in a geom group that viewers can show or hide."""
-
-    body.add_geom(
-        name=name,
-        type=mujoco.mjtGeom.mjGEOM_BOX,
-        pos=list(box.center),
-        quat=yaw_to_quat(box.yaw),
-        size=list(box.half_size),
-        rgba=color,
-        group=group,
-    )
-
-
-def yaw_to_quat(yaw: float) -> list[float]:
-    """Return the rotation quaternion for turning around the vertical axis.
-
-    Yaw is in radians.
-    """
-
-    return [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+    return placed

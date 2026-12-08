@@ -1,6 +1,7 @@
 """Builds the basket the robot drops the eggs into: an open box standing on the floor.
 
 The basket is fixed in place for now. It's built from a bottom and four thin sides.
+It also tells whether a point, like an egg's middle, lies inside the basket.
 """
 
 import math
@@ -8,7 +9,7 @@ import math
 import mujoco
 
 from egghunt.task.task_file import Basket
-from scene_toolkit.scene.scene_builder import add_box, yaw_to_quat
+from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box
 
 BASKET_ID = "basket"
@@ -18,21 +19,22 @@ SIDE_THICKNESS = 0.01
 BASKET_COLOR = [0.76, 0.6, 0.38, 1.0]  # Wicker.
 
 
-def add_basket(scene: mujoco.MjSpec, basket: Basket) -> None:
-    """Add the basket at its spot on the floor."""
+def build_basket() -> mujoco.MjSpec:
+    """Build the basket, standing on the floor around its origin."""
 
-    body = scene.worldbody.add_body(
-        name=BASKET_ID, pos=[basket.x, basket.y, 0], quat=yaw_to_quat(math.radians(basket.rotation))
-    )
+    spec = mujoco.MjSpec()
+    body = spec.worldbody.add_body(name="basket")
 
     # The bottom, and one side along each edge.
     half_inner, half_side = INNER_SIZE / 2, SIDE_THICKNESS / 2
-    add_box(body, f"{BASKET_ID}_bottom", Box((0, 0, half_side), (half_inner, half_inner, half_side), 0.0), BASKET_COLOR)
+    add_box(body, "bottom", Box((0, 0, half_side), (half_inner, half_inner, half_side), 0.0), BASKET_COLOR)
     for index, yaw in enumerate([0, math.pi / 2, math.pi, -math.pi / 2]):
         offset = half_inner + half_side
         center = (offset * math.cos(yaw), offset * math.sin(yaw), HEIGHT / 2)
         side = Box(center, (half_side, half_inner + SIDE_THICKNESS, HEIGHT / 2), yaw)
-        add_box(body, f"{BASKET_ID}_side_{index}", side, BASKET_COLOR)
+        add_box(body, f"side_{index}", side, BASKET_COLOR)
+
+    return spec
 
 
 def is_inside_basket(point: tuple[float, float, float], basket: Basket) -> bool:

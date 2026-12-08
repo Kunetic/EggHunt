@@ -1,16 +1,17 @@
 """Places an egg on a table, close to the table's edge, where the robot can reach it.
 
 It also tells the controller from which side to reach for the egg.
+The egg goes on the table's top slot, so any furniture with a top can hold it.
 The full egg placer, with hiding spots, comes later.
 """
 
-import math
 from dataclasses import dataclass
 
 import mujoco
 
-from egghunt.scene.egg import EGG_RADIUS, add_egg
-from scene_toolkit.layout.layout_file import Furniture
+from egghunt.prefabs.egg import EGG_RADIUS
+from scene_toolkit.prefabs.prefab_library import PrefabLibrary
+from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, load_prefab, place_prefab
 
 EDGE_INSET = 0.1  # Meters between the table's edge and the egg's center.
 DROP_HEIGHT = 0.005  # Meters above the table top, so the egg settles onto it.
@@ -25,20 +26,23 @@ class TableEgg:
     approach: tuple[float, float]
 
 
-def place_egg_on_table(scene: mujoco.MjSpec, egg_id: str, table: Furniture) -> TableEgg:
-    """Put an egg on a table, near the middle of one long edge.
+def place_egg_on_table(scene: mujoco.MjSpec, library: PrefabLibrary, egg_id: str, table: PlacedPrefab) -> TableEgg:
+    """Put an egg on a table's top, near the middle of one long edge.
 
     The robot reaches across that edge, toward the table's middle.
     """
 
-    _, depth, height = table.size
-    angle = math.radians(table.rotation)
+    top = table.slots.get("top")
+    if top is None:
+        raise ValueError(f"Egg {egg_id} can't go on {table.id}: it has no top")
 
-    # The egg lies near the edge on the table's own -y side; reaching in means moving along the table's +y.
-    inward = (-math.sin(angle), math.cos(angle))
-    distance = depth / 2 - EDGE_INSET
-    position = (table.x - inward[0] * distance, table.y - inward[1] * distance, height + EGG_RADIUS + DROP_HEIGHT)
+    # The egg lies near the top's edge on its own -y side; reaching in means moving along its +y.
+    inward = (float(top.rotation[0, 1]), float(top.rotation[1, 1]))
+    distance = top.half_size[1] - EDGE_INSET
+    surface = top.center[2] - top.half_size[2]
+    x, y = top.center[0] - inward[0] * distance, top.center[1] - inward[1] * distance
+    position = (float(x), float(y), float(surface + EGG_RADIUS + DROP_HEIGHT))
 
-    add_egg(scene, egg_id, position)
+    place_prefab(scene, load_prefab(library.find("egg")), egg_id, position, 0.0)
 
     return TableEgg(egg_id, position, inward)

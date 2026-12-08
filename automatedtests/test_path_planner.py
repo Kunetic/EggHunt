@@ -6,9 +6,11 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from egghunt.project_folders import PREFAB_FOLDER
 from egghunt.robot.path_planner import plan_path
 from egghunt.world.floor_map import FloorMap, build_floor_map
 from scene_toolkit.layout.layout_file import load_layout
+from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.scene.scene_builder import build_scene
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
@@ -47,7 +49,7 @@ def test_blocked_goal_has_no_way() -> None:
 
 
 def test_floor_map_blocks_walls_and_table_but_not_the_open_floor() -> None:
-    model = build_scene(load_layout(TEST_ROOM)).compile()
+    model = build_scene(load_layout(TEST_ROOM), PrefabLibrary([PREFAB_FOLDER])).spec.compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
 

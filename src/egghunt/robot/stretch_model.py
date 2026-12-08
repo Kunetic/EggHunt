@@ -13,7 +13,7 @@ from pathlib import Path
 import mujoco
 
 from egghunt.task.task_file import RobotStart
-from scene_toolkit.scene.scene_builder import yaw_to_quat
+from scene_toolkit.scene.rotations import yaw_to_quat
 
 MENAGERIE_ENV_VAR = "MENAGERIE_PATH"
 DEFAULT_MENAGERIE_PATH = Path.home() / "Projects" / "mujoco_menagerie"
