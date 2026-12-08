@@ -59,6 +59,7 @@ from egghunt.robot.states.targets import (
     shorter,
     shut_grip_spot,
 )
+from egghunt.robot.states.together import Together
 from egghunt.robot.states.where_is_egg import WhereIsEgg
 from egghunt.robot.stretch_geometry import (
     DOWN_GRASP_ABOVE_LIFT,
@@ -264,18 +265,19 @@ def fetching_from_drawer() -> Flow:
             CheckDrawer(),
             {"shut": "turn_hand_to_handle", "open": "raise_over_drawer", "too_deep": FAILED},
         ),
-        # Turn the hand along the drawer's front, line up with the handle, reach toward it, lower to it and close
-        # around its bar. Turned, the hand is far from the arm, so it's lined up from where it really is.
+        # Turn the hand along the drawer's front, line up with the handle, reach toward it while lowering to it, and
+        # close around its bar. Turned, the hand is far from the arm, so it's lined up from where it really is.
         "turn_hand_to_handle": (
             SetPose({**WRIST_TURNED, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
             {"done": "line_up_with_handle"},
         ),
         "line_up_with_handle": (LineUp(grip_spot, from_grasp=True), {"done": "reach_toward_handle"}),
         "reach_toward_handle": (
-            MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)),
-            {"done": "lower_to_handle"},
+            Together(
+                MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)), MoveLift(height_above(grip_spot, 0.0))
+            ),
+            {"done": "reach_around_handle"},
         ),
-        "lower_to_handle": (MoveLift(height_above(grip_spot, 0.0)), {"done": "reach_around_handle"}),
         "reach_around_handle": (MoveArm(reach_from_grasp(grip_spot)), {"done": "grip_handle"}),
         "grip_handle": (SetPose(HANDLE_GRIP_CLOSED, GRIP_SECONDS), {"done": "pull_drawer"}),
         # Pull the drawer open, let go of the handle and back away from it.
