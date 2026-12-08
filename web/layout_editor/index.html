@@ -14,11 +14,18 @@
       </button>
 
       <div class="menu-anchor">
-        <button id="create" title="Create walls, windows and doors"><span id="create-label">Create</span><span>▾</span></button>
+        <button id="create" title="Create walls, windows, doors and objects"><span id="create-label">Create</span><span>▾</span></button>
         <div id="create-menu" class="menu" hidden>
           <button data-create="wall">Wall <kbd>W</kbd></button>
           <button data-create="window">Window <kbd>N</kbd></button>
           <button data-create="door">Door <kbd>D</kbd></button>
+          <div class="menu-heading">
+            Objects
+            <span id="object-part" class="part-toggle" title="Put new objects in the layout or the task">
+              <button data-part="layout">Layout</button><button data-part="task">Task</button>
+            </span>
+          </div>
+          <div id="object-entries"></div>
         </div>
       </div>
 

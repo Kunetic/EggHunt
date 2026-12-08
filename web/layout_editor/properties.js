@@ -1,24 +1,28 @@
 // Describes which properties the properties box shows for each kind of item.
 // Only the labels and current values live here; the server decides what's allowed.
 
-// Return what kind of item an id belongs to: "robot", "node", "wall", "opening" or "furniture".
+// Return what kind of item an id belongs to: "robot", "node", "wall", "opening" or "object".
 export function kindOf(layout, id) {
   if (id === "robot") return layout.robot_start ? "robot" : null;
   if (layout.nodes.some((node) => node.id === id)) return "node";
   if (layout.walls.some((wall) => wall.id === id)) return "wall";
   if (layout.openings.some((opening) => opening.id === id)) return "opening";
-  if (layout.furniture.some((piece) => piece.id === id)) return "furniture";
+  if (layout.objects.some((item) => item.id === id)) return "object";
 
   return null;
 }
 
 // Return the title shown at the top of the properties box, like "Window: 'window2'".
-// Doors, windows and furniture are named by their type, like "Table: 'table1'".
+// Doors and windows are named by their type, objects by their prefab, like "Table: 'table1'".
 export function propertiesTitle(layout, id) {
   const kind = kindOf(layout, id);
   if (kind === "robot") return "Robot start";
   if (kind === "opening") return `${capitalize(findById(layout.openings, id).type)}: '${id}'`;
-  if (kind === "furniture") return `${capitalize(findById(layout.furniture, id).type)}: '${id}'`;
+  if (kind === "object") {
+    const item = findById(layout.objects, id);
+    const part = item.part === "task" ? " (task)" : "";
+    return `${capitalize(item.prefab)}: '${id}'${part}`;
+  }
 
   return `${capitalize(kind)}: '${id}'`;
 }
@@ -51,21 +55,49 @@ export function propertyFields(layout, id) {
     return opening.type === "window" ? [...fields, field("sill", "Sill height", opening.sill, "m")] : fields;
   }
 
-  if (kind === "furniture") {
-    const piece = findById(layout.furniture, id);
-    const [width, depth, height] = piece.size;
-    return [
-      field("x", "X", piece.x, "m"),
-      field("y", "Y", piece.y, "m"),
-      field("rotation", "Rotation", piece.rotation, "°"),
-      field("width", "Width", width, "m"),
-      field("depth", "Depth", depth, "m"),
-      field("height", "Height", height, "m"),
-    ];
+  if (kind === "object") {
+    return objectFields(findById(layout.objects, id));
   }
 
   const start = layout.robot_start;
   return [field("x", "X", start.x, "m"), field("y", "Y", start.y, "m"), field("rotation", "Rotation", start.rotation, "°")];
+}
+
+// Return an object's fields: where it is relative to its anchor, then its prefab's settings.
+// Settings can be any JSON value, like 3 drawers or a [width, depth, height] size, so they're edited as text.
+function objectFields(item) {
+  const anchor = item.anchor;
+  let fields;
+  if (item.anchor_kind === "wall") {
+    fields = [
+      readOnly("wall", "Against", `${anchor.wall} (${anchor.side})`),
+      field("along", "Along wall", anchor.along, "m"),
+      field("gap", "Gap", anchor.gap, "m"),
+    ];
+  } else {
+    fields = [field("x", "X", anchor.x, "m"), field("y", "Y", anchor.y, "m"), field("rotation", "Rotation", anchor.rotation, "°")];
+  }
+  if (item.anchor_kind === "object") {
+    const on = anchor.slot ? `${anchor.object} (${anchor.slot})` : anchor.object;
+    fields = [readOnly("object", "On", on), ...fields];
+  }
+
+  const settings = Object.entries(item.params).map(([name, value]) => ({
+    ...field(`params.${name}`, capitalize(name), formatSetting(value), ""),
+    text: true,
+  }));
+
+  return [...fields, ...settings];
+}
+
+// Show a setting as JSON, with a space after each comma of a list, like [0.8, 0.45, 0.9].
+function formatSetting(value) {
+  return Array.isArray(value) ? `[${value.map((part) => JSON.stringify(part)).join(", ")}]` : JSON.stringify(value);
+}
+
+// Build a field that's shown but can't be changed.
+function readOnly(name, label, value) {
+  return { ...field(name, label, value, ""), readOnly: true };
 }
 
 // Build one field description.

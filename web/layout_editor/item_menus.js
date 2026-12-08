@@ -1,6 +1,6 @@
 // The right-click menu and the properties box for items in the top view.
 // Right-clicking an item selects it and offers Properties and Delete.
-// Right-clicking empty space offers the create modes.
+// Right-clicking empty space offers the create modes for walls, windows and doors.
 // The editor also opens the properties box when an item is double-clicked.
 // These only work in select mode.
 
@@ -51,13 +51,33 @@ export function openProperties(id, clientX, clientY) {
   const title = propertiesTitle(state.layout, id);
 
   showProperties(clientX, clientY, title, propertyFields(state.layout, id), async (name, text, input) => {
-    const result = await runAction("set_properties", { id, values: { [name]: text } });
+    const values = propertyValues(name, text);
+    if (values === null) {
+      markInvalid(input, "Enter a value like 3, 0.5 or [1.2, 0.8, 0.75]");
+      return;
+    }
+
+    const result = await runAction("set_properties", { id, values });
     if (result === null) {
       markInvalid(input, state.lastError);
     } else {
       clearInvalid();
     }
   });
+}
+
+// Return the values to send for a changed field, or null when a setting isn't valid JSON.
+// An object's prefab settings are named like "params.size" and sent together under "params".
+function propertyValues(name, text) {
+  if (!name.startsWith("params.")) {
+    return { [name]: text };
+  }
+
+  try {
+    return { params: { [name.slice("params.".length)]: JSON.parse(text) } };
+  } catch {
+    return null;
+  }
 }
 
 // Show the latest values in the properties box, or close it when its item is gone.

@@ -6,20 +6,31 @@ const MIN_OPENING_WIDTH = 0.3; // Meters; only for the preview, the server has t
 
 // Return a copy of the layout with the dragged item moved to follow the mouse.
 // The item is a node, a wall, a door or window, one end of a door or window,
-// a piece of furniture or the robot's start spot, or the rotate handle of one of those.
+// an object or the robot's start spot, or the rotate handle of one of those.
+// Objects resting on a dragged or turned object come along with it.
 export function previewLayout(layout, item, startWorld, cursor) {
   if (item.kind === "node" || item.kind === "wall") {
     return movedNodes(layout, item, cursor[0] - startWorld[0], cursor[1] - startWorld[1]);
   }
 
-  if (item.kind === "furniture" || item.kind === "robot") {
+  if (item.kind === "robot") {
     const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
-    return changedItem(layout, item.id, (thing) => ({ ...thing, x: thing.x + deltaX, y: thing.y + deltaY }));
+    return { ...layout, robot_start: { ...layout.robot_start, x: layout.robot_start.x + deltaX, y: layout.robot_start.y + deltaY } };
+  }
+
+  if (item.kind === "object") {
+    const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
+    return changedObjects(layout, item.id, (thing) => shiftedObject(thing, deltaX, deltaY));
   }
 
   // The rotate handle turns the item so the handle points at the mouse.
+  if (item.kind === "rotate" && item.id === "robot") {
+    return { ...layout, robot_start: { ...layout.robot_start, rotation: angleTo(layout.robot_start, cursor) } };
+  }
   if (item.kind === "rotate") {
-    return changedItem(layout, item.id, (thing) => ({ ...thing, rotation: angleTo(thing, cursor) }));
+    const turned = layout.objects.find((candidate) => candidate.id === item.id);
+    const turn = angleTo(turned, cursor) - turned.rotation;
+    return changedObjects(layout, item.id, (thing) => turnedObject(thing, turned, turn));
   }
 
   const opening = layout.openings.find((candidate) => candidate.id === item.id);
@@ -60,13 +71,47 @@ function movedNodes(layout, item, deltaX, deltaY) {
   return { ...layout, nodes };
 }
 
-// Return a copy of the layout with a piece of furniture or the robot's start spot changed.
-function changedItem(layout, id, change) {
-  if (id === "robot") {
-    return { ...layout, robot_start: change(layout.robot_start) };
+// Return a copy of the layout with an object, and everything resting on it, changed.
+function changedObjects(layout, id, change) {
+  const moving = restingOn(layout.objects, id);
+
+  return { ...layout, objects: layout.objects.map((thing) => (moving.has(thing.id) ? change(thing) : thing)) };
+}
+
+// Return the ids of an object and every object resting on it, directly or through others.
+function restingOn(objects, id) {
+  const resting = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const thing of objects) {
+      if (thing.anchor_kind === "object" && resting.has(thing.anchor.object) && !resting.has(thing.id)) {
+        resting.add(thing.id);
+        grew = true;
+      }
+    }
   }
 
-  return { ...layout, furniture: layout.furniture.map((piece) => (piece.id === id ? change(piece) : piece)) };
+  return resting;
+}
+
+// Return an object shifted by a distance in meters, outline and all.
+function shiftedObject(thing, deltaX, deltaY) {
+  const outline = thing.outline.map(([x, y]) => [x + deltaX, y + deltaY]);
+
+  return { ...thing, x: thing.x + deltaX, y: thing.y + deltaY, outline };
+}
+
+// Return an object turned by an angle in degrees around another object's origin (or its own).
+function turnedObject(thing, center, turn) {
+  const angle = (turn * Math.PI) / 180;
+  const around = ([x, y]) => [
+    center.x + (x - center.x) * Math.cos(angle) - (y - center.y) * Math.sin(angle),
+    center.y + (x - center.x) * Math.sin(angle) + (y - center.y) * Math.cos(angle),
+  ];
+  const [x, y] = around([thing.x, thing.y]);
+
+  return { ...thing, x, y, rotation: thing.rotation + turn, outline: thing.outline.map(around) };
 }
 
 // Return the angle in degrees from an item's center to a point.

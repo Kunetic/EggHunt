@@ -71,11 +71,11 @@ body {
   position: relative;
 }
 
-/* Wide enough for the longest label, "Create: Window ▾", so the toolbar doesn't shift when the mode changes. */
+/* Wide enough for labels like "Create: Cabinet ▾", so the toolbar doesn't shift when the mode changes. */
 #create {
   display: flex;
   justify-content: space-between;
-  width: 150px;
+  width: 170px;
 }
 
 #status {
@@ -123,6 +123,38 @@ body {
 
 .menu button:hover {
   background: #4a6fa5;
+}
+
+/* The Objects heading in the Create menu, with the Layout / Task choice for new objects. */
+.menu-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid #555;
+  color: #999;
+}
+
+.part-toggle {
+  display: flex;
+}
+
+.part-toggle[hidden] {
+  display: none;
+}
+
+.menu .part-toggle button {
+  padding: 1px 6px;
+  border: 1px solid #555;
+  border-radius: 0;
+  color: #999;
+}
+
+.menu .part-toggle button.active {
+  background: #4a6fa5;
+  color: #fff;
 }
 
 kbd {
@@ -173,6 +205,11 @@ kbd {
   background: #1e1f22;
   color: #ddd;
   font: inherit;
+}
+
+/* Text fields hold settings like a [width, depth, height] size, so they're wider. */
+.properties input[type="text"] {
+  width: 140px;
 }
 
 .properties input[readonly] {
@@ -263,17 +300,46 @@ main {
   stroke-width: 2;
 }
 
-.furniture {
+.object {
   fill: #c9a67e;
+  fill-opacity: 0.85;
   stroke: #8a6a45;
   stroke-width: 1.5;
   cursor: pointer;
 }
 
-.furniture.selected {
+.object.task-object {
+  fill: #9fc6e8;
+  stroke: #3d6f99;
+}
+
+.object.selected {
   stroke: #2f6fde;
   stroke-width: 3;
   cursor: move;
+}
+
+.object-dot {
+  fill: #8a6a45;
+  cursor: move;
+}
+
+.object-dot.task-object {
+  fill: #3d6f99;
+}
+
+.object-dot.selected {
+  fill: #fff;
+  stroke: #2f6fde;
+  stroke-width: 2;
+}
+
+/* The line from the selected object to the wall or object it's anchored to. */
+.object-tie {
+  stroke: #2f6fde;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
 }
 
 .robot {
@@ -311,7 +377,7 @@ main {
   stroke-width: 2;
 }
 
-/* The rotate handle of the selected furniture or robot start. */
+/* The rotate handle of the selected object or robot start. */
 .rotate-line {
   stroke: #2f6fde;
   stroke-width: 2;

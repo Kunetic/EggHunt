@@ -9,7 +9,11 @@ export const state = {
   layout: null,
   canUndo: false,
   canRedo: false,
-  mode: "select", // "select", or a create mode: "wall", "window" or "door".
+  mode: "select", // "select", or a create mode: "wall", "window", "door" or "object".
+  hasTask: false, // Whether a task file is open, so task objects and the robot's start can be edited.
+  prefabs: [], // The prefabs new objects can be made from.
+  objectPrefab: null, // The prefab placed in object mode.
+  objectPart: "layout", // Whether new objects go in the layout or the task.
   selection: null,
   chainStart: null, // World point where the next wall starts while drawing connected walls.
   cursor: null, // Mouse position in world meters.
@@ -31,8 +35,15 @@ export function onActionDone(listener) {
 // Take over the layout, task and undo/redo state the server sent.
 // The robot's start spot lives in the task file, but the top view treats it like any other item,
 // so it's added to the layout here. Without a task file there is no robot start to show.
+// The layout's objects are swapped for the server's description of every object, layout and task alike,
+// since only the server knows where each one ends up and how big it is.
 export function applyState(serverState) {
-  state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null };
+  const objects = serverState.objects.map(placedObject);
+  state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null, objects };
+  state.hasTask = Boolean(serverState.task);
+  if (!state.hasTask) {
+    state.objectPart = "layout";
+  }
   state.canUndo = serverState.can_undo;
   state.canRedo = serverState.can_redo;
 
@@ -40,6 +51,17 @@ export function applyState(serverState) {
   if (state.selection && !kindOf(state.layout, state.selection)) {
     state.selection = null;
   }
+}
+
+// Turn the server's description of an object into what the top view draws and drags:
+// x, y and rotation (in degrees) are where it stands in the world.
+// An object's rotation is kept relative to what it's anchored to; baseRotation is that thing's turn,
+// so the editor can send a turn the way the server keeps it.
+function placedObject(described) {
+  const rotation = (described.pose.yaw * 180) / Math.PI;
+  const baseRotation = rotation - (described.anchor.rotation ?? 0);
+
+  return { ...described, x: described.pose.x, y: described.pose.y, rotation, baseRotation };
 }
 
 // Send an action to the server and show the result. Returns the action's result, or null when refused.

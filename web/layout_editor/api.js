@@ -16,6 +16,13 @@ export async function fetchConfig() {
   return response.json();
 }
 
+// Fetch the names of the prefabs that objects can be made from.
+export async function fetchPrefabs() {
+  const response = await fetch("/api/prefabs");
+
+  return (await response.json()).prefabs;
+}
+
 // Ask the server to perform an action, such as "add_wall" or "undo".
 // A refused action throws an error that carries the server's unchanged state.
 export async function sendAction(action, params = {}) {

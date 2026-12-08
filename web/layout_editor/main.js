@@ -9,10 +9,12 @@
 //   Wall: click twice to draw a wall and keep clicking to draw connected walls, or drag for a single wall.
 //         Esc or right-click ends the chain.
 //   Window and Door: click on a wall to put one there.
+//   Object: click to put down an object of the chosen prefab, in the layout or (with a task open) the task.
+//           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 
-import { fetchConfig, fetchState } from "./api.js";
+import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
@@ -23,7 +25,7 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "furniture", "robot", "rotate"];
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
 
@@ -45,11 +47,20 @@ function render() {
   const creating = state.mode !== "select";
   document.getElementById("select").classList.toggle("active", !creating);
   document.getElementById("create").classList.toggle("active", creating);
-  document.getElementById("create-label").textContent = creating ? `Create: ${CREATE_LABELS[state.mode]}` : "Create";
+  document.getElementById("create-label").textContent = creating ? `Create: ${createLabel()}` : "Create";
+  document.getElementById("object-part").hidden = !state.hasTask;
+  document.querySelectorAll("[data-part]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.part === state.objectPart);
+  });
 
   document.getElementById("undo").disabled = !state.canUndo;
   document.getElementById("redo").disabled = !state.canRedo;
   svg.classList.toggle("create-mode", creating);
+}
+
+// Return the name of the create mode, like "Wall" or "Cabinet".
+function createLabel() {
+  return state.mode === "object" ? capitalize(state.objectPrefab) : CREATE_LABELS[state.mode];
 }
 
 // Return the dashed line to show while drawing a wall, or null.
@@ -68,9 +79,10 @@ function previewLine() {
 
 // ---------- Modes and selection ----------
 
-// Switch to select mode or one of the create modes.
-function setMode(mode) {
+// Switch to select mode or one of the create modes; object mode also needs the prefab to place.
+function setMode(mode, prefab = null) {
   state.mode = mode;
+  state.objectPrefab = prefab;
   state.chainStart = null;
   state.selection = null;
   createMenu.hidden = true;
@@ -176,6 +188,9 @@ async function onPointerUp(event) {
     await finishDrag(gesture, world);
   } else if (gesture?.type === "create-press" && state.mode === "wall") {
     await finishWallPress(gesture, world);
+  } else if (gesture?.type === "create-press" && !gesture.moved && state.mode === "object") {
+    const params = { prefab: state.objectPrefab, point: world, snap_radius: snapRadius(), part: state.objectPart };
+    await runAction("add_object", params);
   } else if (gesture?.type === "create-press" && !gesture.moved) {
     await runAction("add_opening", { type: state.mode, point: world, snap_radius: snapRadius() });
   }
@@ -189,13 +204,15 @@ async function finishDrag(gesture, world) {
     await runAction("move_node", { node: id, point: world, snap_radius: snapRadius() });
   } else if (kind === "wall") {
     await runAction("move_wall", { wall: id, delta: dragDistance(gesture, world) });
-  } else if (kind === "furniture" || kind === "robot") {
-    await runAction("move_item", { id, delta: dragDistance(gesture, world) });
-  } else if (kind === "rotate") {
+  } else if (kind === "object" || kind === "robot") {
+    await runAction("move_item", { id, delta: dragDistance(gesture, world), snap_radius: snapRadius() });
+  } else if (kind === "rotate" && id === "robot") {
     // Send the angle the preview shows; the server snaps and rounds it.
-    const { robot_start: robotStart, furniture } = state.preview;
-    const turned = id === "robot" ? robotStart : furniture.find((piece) => piece.id === id);
-    await runAction("rotate_item", { id, rotation: turned.rotation });
+    await runAction("rotate_item", { id, rotation: state.preview.robot_start.rotation });
+  } else if (kind === "rotate") {
+    // An object keeps its turn relative to what it's anchored to, so send it that way.
+    const turned = state.preview.objects.find((item) => item.id === id);
+    await runAction("rotate_item", { id, rotation: turned.rotation - turned.baseRotation });
   } else {
     // Doors and windows: send where the preview put them; the server rounds to the grid.
     const moved = state.preview.openings.find((opening) => opening.id === id);
@@ -314,6 +331,29 @@ function toggleCreateMenu(event) {
   createMenu.hidden = !createMenu.hidden;
 }
 
+// Fill the Create menu's Objects section with one entry per prefab.
+function fillObjectEntries() {
+  const entries = document.getElementById("object-entries");
+  for (const prefab of state.prefabs) {
+    const button = document.createElement("button");
+    button.textContent = capitalize(prefab);
+    button.addEventListener("click", () => setMode("object", prefab));
+    entries.appendChild(button);
+  }
+}
+
+// Choose whether new objects go in the layout or the task, keeping the Create menu open.
+function setObjectPart(event) {
+  event.stopPropagation();
+  state.objectPart = event.currentTarget.dataset.part;
+  render();
+}
+
+// Make the first letter a capital.
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 // Return the distance between two screen points in pixels.
 function distance([x1, y1], [x2, y2]) {
   return Math.hypot(x2 - x1, y2 - y1);
@@ -328,6 +368,8 @@ async function start() {
 
   const config = await fetchConfig();
   document.getElementById("studio").src = config.studio_url;
+  state.prefabs = await fetchPrefabs();
+  fillObjectEntries();
 
   // Redraw after every action, and keep an open properties box up to date.
   onActionDone(() => {
@@ -351,6 +393,7 @@ async function start() {
   createMenu.querySelectorAll("[data-create]").forEach((option) => {
     option.addEventListener("click", () => setMode(option.dataset.create));
   });
+  createMenu.querySelectorAll("[data-part]").forEach((option) => option.addEventListener("click", setObjectPart));
   document.addEventListener("pointerdown", (event) => {
     if (!event.target.closest(".menu-anchor")) {
       createMenu.hidden = true;

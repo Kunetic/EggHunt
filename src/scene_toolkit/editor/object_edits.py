@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from scene_toolkit.editor.editor_session import Document
 from scene_toolkit.layout.item_edits import turned
-from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor, anchor_to_dict
 from scene_toolkit.layout.property_edits import read_numbers
 from scene_toolkit.placement.anchor_upkeep import reattach_wall_anchors, release_orphans
 from scene_toolkit.placement.object_drops import moved_object, new_object
@@ -221,7 +221,7 @@ def anchor_target(document: Document, item: PlacedObject, poses: dict[str, Pose]
 def describe_objects(document: Document, catalog: PrefabCatalog) -> list[dict]:
     """Return what the editor draws and shows for each object, in the order of all_objects.
 
-    Each has its id, prefab, part (layout or task), anchor kind, pose, its outline on the floor
+    Each has its id, prefab, part (layout or task), anchor kind and fields, pose, its outline on the floor
     as four corners, the spot it's tied to (or None), and its settings with their defaults filled in.
     """
 
@@ -243,6 +243,7 @@ def describe_objects(document: Document, catalog: PrefabCatalog) -> list[dict]:
                 "prefab": item.prefab,
                 "part": object_part(document, item.id),
                 "anchor_kind": anchor_kind(item),
+                "anchor": anchor_to_dict(item.anchor),
                 "pose": {"x": pose.x, "y": pose.y, "z": pose.z, "yaw": pose.yaw},
                 "height": info.height,
                 "outline": outline,

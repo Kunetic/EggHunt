@@ -111,6 +111,7 @@ def test_state_has_every_object_with_its_outline(base_url: str) -> None:
     table = objects["table1"]
     assert table["part"] == "layout"
     assert table["anchor_kind"] == "floor"
+    assert table["anchor"] == {"x": 2.0, "y": 3.5, "rotation": 0}
     assert table["tie"] is None
     assert len(table["outline"]) == 4
     if base_url_has_task(base_url):

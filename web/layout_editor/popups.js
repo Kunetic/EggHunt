@@ -36,7 +36,8 @@ export function showMenu(clientX, clientY, entries) {
 }
 
 // Show the properties box at a screen position.
-// Each field has a name, label, value and unit; read-only fields can't be edited.
+// Each field has a name, label, value and unit; read-only fields can't be edited,
+// and text fields take any text instead of a number.
 // When a field is changed, onChange(name, text, input) is called.
 export function showProperties(clientX, clientY, title, fields, onChange) {
   const box = openPopup("properties popup");
@@ -48,7 +49,7 @@ export function showProperties(clientX, clientY, title, fields, onChange) {
   makeDraggable(box, heading);
   box.appendChild(heading);
 
-  // One row per field: label, number box, unit.
+  // One row per field: label, number or text box, unit.
   const table = document.createElement("table");
   for (const field of fields) {
     const row = table.insertRow();
@@ -56,11 +57,11 @@ export function showProperties(clientX, clientY, title, fields, onChange) {
 
     // Read-only fields are plain text, so they don't show up/down arrows.
     const input = document.createElement("input");
-    input.type = field.readOnly ? "text" : "number";
+    input.type = field.readOnly || field.text ? "text" : "number";
     input.step = field.unit === "°" ? "5" : "0.05";
     input.name = field.name;
     input.readOnly = Boolean(field.readOnly);
-    input.value = formatNumber(field.value);
+    input.value = formatValue(field.value);
     input.addEventListener("change", () => onChange(field.name, input.value, input));
     input.addEventListener("keydown", (event) => event.key === "Enter" && input.blur());
     row.insertCell().appendChild(input);
@@ -86,7 +87,7 @@ export function updateProperties(fields) {
   for (const field of fields) {
     const input = openBox.querySelector(`input[name="${field.name}"]`);
     if (input && input !== document.activeElement) {
-      input.value = formatNumber(field.value);
+      input.value = formatValue(field.value);
     }
   }
 }
@@ -140,9 +141,9 @@ function placeOnScreen(box, clientX, clientY) {
   box.style.top = `${Math.min(clientY, window.innerHeight - height - 8)}px`;
 }
 
-// Show numbers with at most three decimals.
-function formatNumber(value) {
-  return String(Math.round(value * 1000) / 1000);
+// Show numbers with at most three decimals, and text as it is.
+function formatValue(value) {
+  return typeof value === "number" ? String(Math.round(value * 1000) / 1000) : value;
 }
 
 // Clicking outside the open box closes it.

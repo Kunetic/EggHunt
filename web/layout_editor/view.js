@@ -11,6 +11,7 @@ const FIT_MARGIN = 1.0; // Meters of space around the layout when fitting it int
 const ROTATE_GAP = 10; // Pixels between an item's edge and the start of its rotate handle's line.
 const ROTATE_LENGTH = 40; // Pixels from the start of the line to the handle's circle.
 const ROTATE_RADIUS = 6; // Pixels.
+const OBJECT_DOT_RADIUS = 4; // Pixels; a dot at each object's origin, so even an egg can be grabbed.
 
 export class PlanView {
   constructor(svg) {
@@ -78,9 +79,12 @@ export class PlanView {
     const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
 
     this.drawGrid();
-    layout.furniture.forEach((piece) => this.drawFurniture(piece, selection));
+    const objects = layout.objects.toSorted((first, second) => first.pose.z - second.pose.z);
+    objects.forEach((item) => this.drawObjectOutline(item, selection));
     layout.walls.forEach((wall) => this.drawWall(wall, nodes, selection));
     layout.openings.forEach((opening) => this.drawOpening(opening, layout.walls, nodes, selection));
+    objects.forEach((item) => this.drawObjectTie(item, selection));
+    objects.forEach((item) => this.drawObjectDot(item, selection));
     if (layout.robot_start) {
       this.drawRobotStart(layout.robot_start, selection);
     }
@@ -176,24 +180,42 @@ export class PlanView {
     });
   }
 
-  // Draw a piece of furniture as a turned rectangle.
-  drawFurniture(piece, selection) {
-    const [width, depth] = piece.size;
-    const angle = (piece.rotation * Math.PI) / 180;
-    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([signX, signY]) => {
-      const localX = (signX * width) / 2;
-      const localY = (signY * depth) / 2;
-      const x = piece.x + localX * Math.cos(angle) - localY * Math.sin(angle);
-      const y = piece.y + localX * Math.sin(angle) + localY * Math.cos(angle);
-
-      return this.toScreen(x, y).join(",");
-    });
+  // Draw an object's outline on the floor, as the server measured it from its prefab.
+  // Task objects get their own color, so they stand out from the apartment's furniture.
+  drawObjectOutline(item, selection) {
+    const points = item.outline.map(([x, y]) => this.toScreen(x, y).join(","));
 
     this.addElement("polygon", {
-      points: corners.join(" "),
-      class: classes("furniture", piece.id === selection),
-      "data-kind": "furniture",
-      "data-id": piece.id,
+      points: points.join(" "),
+      class: objectClasses("object", item, selection),
+      "data-kind": "object",
+      "data-id": item.id,
+    });
+  }
+
+  // Draw a dashed line from an object to what it's anchored to: a spot on a wall, or the object it rests on.
+  // The line is shown for the selected object only, so the view stays calm.
+  drawObjectTie(item, selection) {
+    if (!item.tie || item.id !== selection) {
+      return;
+    }
+
+    const [x1, y1] = this.toScreen(item.x, item.y);
+    const [x2, y2] = this.toScreen(...item.tie);
+    this.addElement("line", { x1, y1, x2, y2, class: "object-tie" });
+  }
+
+  // Draw a dot at an object's origin; small objects like eggs are grabbed by it.
+  drawObjectDot(item, selection) {
+    const [centerX, centerY] = this.toScreen(item.x, item.y);
+
+    this.addElement("circle", {
+      cx: centerX,
+      cy: centerY,
+      r: OBJECT_DOT_RADIUS,
+      class: objectClasses("object-dot", item, selection),
+      "data-kind": "object",
+      "data-id": item.id,
     });
   }
 
@@ -215,18 +237,19 @@ export class PlanView {
     this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: "robot-heading" });
   }
 
-  // Draw a handle for turning the selected piece of furniture or the robot's start spot:
+  // Draw a handle for turning the selected object or the robot's start spot:
   // a line pointing outward the way the item faces, ending in a circle to drag around.
   // It starts just past the item's edge and is drawn last, so it stays on top.
+  // Objects against a wall always face away from it, so they get no handle.
   drawRotateHandle(layout, selection) {
     const isRobot = selection === "robot";
-    const item = isRobot ? layout.robot_start : layout.furniture.find((piece) => piece.id === selection);
-    if (!item) {
+    const item = isRobot ? layout.robot_start : layout.objects.find((candidate) => candidate.id === selection);
+    if (!item || item.anchor_kind === "wall") {
       return;
     }
 
     // Find where the line starts and ends, in screen pixels.
-    const reach = isRobot ? ROBOT_RADIUS : item.size[0] / 2;
+    const reach = isRobot ? ROBOT_RADIUS : Math.max(...item.outline.map(([x, y]) => Math.hypot(x - item.x, y - item.y)));
     const angle = (item.rotation * Math.PI) / 180;
     const [centerX, centerY] = this.toScreen(item.x, item.y);
     const inner = reach * this.scale + ROTATE_GAP;
@@ -305,6 +328,11 @@ function markedNodes(walls, selection) {
 // Build a class list, adding "selected" when the item is selected.
 function classes(base, selected) {
   return selected ? `${base} selected` : base;
+}
+
+// Build an object's class list: task objects are marked, and so is the selected one.
+function objectClasses(base, item, selection) {
+  return classes(item.part === "task" ? `${base} task-object` : base, item.id === selection);
 }
 
 // Tell whether a grid line sits on a whole meter.
