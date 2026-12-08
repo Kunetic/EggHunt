@@ -1,10 +1,11 @@
 """Builds the full scene for a task: the apartment from its layout, the task's objects, and the robot.
 
 The layout's furniture and the task's eggs and basket are prefabs from EggHunt's prefab folder.
-EggHunt finds its eggs and its basket among the task's objects by their prefab.
+Volumes in the environment and the task are filled first (see scene_toolkit.spawning), so eggs can be
+hidden by chance. EggHunt finds its eggs and its basket among the task's objects by their prefab.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import mujoco
@@ -19,17 +20,22 @@ from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.prefabs.prefab_loader import PlacedPrefab
 from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.spawning.filling import fill_volumes
 from scene_toolkit.task.task_file import Task, check_task
 
 
 @dataclass(frozen=True)
 class TaskScene:
-    """A task's scene, ready to compile, with where its eggs and its basket were placed."""
+    """A task's scene, ready to compile, with where its eggs and its basket were placed.
+
+    The task holds the objects its volumes spawned too. left_out counts objects that didn't fit, by volume id.
+    """
 
     spec: mujoco.MjSpec
     task: Task
     eggs: list[EggTarget]
     basket: PlacedPrefab
+    left_out: dict[str, int] = field(default_factory=dict)
 
     def tracked(self) -> dict[str, str]:
         """Return the objects the robot's controller follows, by body name, with their kind."""
@@ -43,13 +49,18 @@ def egghunt_catalog() -> PrefabCatalog:
     return PrefabCatalog(PrefabLibrary([PREFAB_FOLDER]))
 
 
-def load_task_scene(task_path: Path) -> TaskScene:
-    """Read a task file and its environment's layout, and build the task's scene with the Stretch from Menagerie."""
+def load_task_scene(task_path: Path, seed: int | None = None) -> TaskScene:
+    """Read a task file and its environment's layout, fill their volumes, and build the task's scene
+    with the Stretch from Menagerie. A seed, when given, is used instead of the files' seeds.
+    """
 
     layout, task = load_task_in_environment(task_path)
+    catalog = egghunt_catalog()
+    filled = fill_volumes(layout, task, catalog, seed)
     robot_spec = mujoco.MjSpec.from_file(str(find_stretch_xml()))
+    scene = build_task_scene(filled.task, filled.layout, robot_spec, catalog)
 
-    return build_task_scene(task, layout, robot_spec, egghunt_catalog())
+    return replace(scene, left_out=filled.left_out)
 
 
 def build_task_scene(task: Task, layout: Layout, robot_spec: mujoco.MjSpec, catalog: PrefabCatalog) -> TaskScene:

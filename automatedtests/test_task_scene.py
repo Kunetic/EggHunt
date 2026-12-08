@@ -1,5 +1,7 @@
 """Tests for building a task's scene: the apartment plus the robot, the basket and the eggs."""
 
+import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import mujoco
@@ -7,6 +9,9 @@ import pytest
 
 from egghunt.robot.stretch_model import find_stretch_xml
 from egghunt.task.task_scene import TaskScene, load_task_scene
+from scene_toolkit.layout.placed_objects import ObjectAnchor
+from scene_toolkit.layout.volumes import Volume
+from scene_toolkit.task.task_file import load_task, save_task
 
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 
@@ -58,3 +63,20 @@ def test_basket_and_egg_are_placed(task_scene: TaskScene, model: mujoco.MjModel)
     assert data.body(task_scene.basket.id).xpos[:2] == pytest.approx((3.3, 0.8))
     assert [egg.egg_id for egg in task_scene.eggs] == ["egg1"]
     assert data.body("egg1").xpos == pytest.approx(task_scene.eggs[0].position)
+
+
+def test_eggs_from_a_volume_on_the_table_become_targets(tmp_path: Path) -> None:
+    room = tmp_path / "test_room"
+    shutil.copytree(TEST_TASK.parent.parent, room)
+    task = load_task(room / "tasks" / "test_task.json")
+    hidden = Volume("hidden", ObjectAnchor("table1", 0.0, 0.0, 0, "top"), None, {"egg": 1}, (2, 2))
+    save_task(replace(task, volumes=[hidden]), room / "tasks" / "test_task.json")
+
+    try:
+        scene = load_task_scene(room / "tasks" / "test_task.json", seed=4)
+    except FileNotFoundError as error:
+        pytest.skip(str(error))
+
+    assert [egg.egg_id for egg in scene.eggs] == ["egg1", "hidden_1", "hidden_2"]
+    assert not scene.left_out
+    assert load_task_scene(room / "tasks" / "test_task.json", seed=4).task == scene.task

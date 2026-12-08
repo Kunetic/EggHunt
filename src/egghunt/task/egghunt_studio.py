@@ -12,6 +12,7 @@ from scene_toolkit.editor.editor_files import EditorFolders
 from scene_toolkit.editor.layout_studio_plugin import LayoutScenePlugin
 from scene_toolkit.environment.environment_folder import load_task_in_environment
 from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.spawning.filling import fill_volumes
 
 EDITOR_FOLDERS = EditorFolders(environments=ENVIRONMENT_FOLDER, preview=DATA_FOLDER / "generated" / "editor")
 RUN_FOLDER = DATA_FOLDER / "generated" / "editor_run"  # Where the editor puts the task it runs.
@@ -40,7 +41,9 @@ def build_task_view(task_path: Path) -> mujoco.MjSpec:
     """
 
     layout, task = load_task_in_environment(task_path)
-    spec = build_scene(layout, egghunt_catalog(), task.objects).spec
+    catalog = egghunt_catalog()
+    filled = fill_volumes(layout, task, catalog)
+    spec = build_scene(filled.layout, catalog, filled.task.objects).spec
     attach_robot(spec, mujoco.MjSpec.from_file(str(find_stretch_xml())), task.robot_start)
 
     return spec

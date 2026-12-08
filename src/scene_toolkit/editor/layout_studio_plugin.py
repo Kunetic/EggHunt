@@ -21,6 +21,7 @@ from scene_toolkit.environment.environment_folder import environment_file
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.spawning.filling import fill_volumes
 
 
 class LayoutScenePlugin(plugin.SimPlugin):
@@ -80,7 +81,8 @@ class LayoutScenePlugin(plugin.SimPlugin):
         if self.showing_task():
             return self.build_task_spec(self.task_path)
 
-        return build_scene(load_layout(self.environment_path), self.catalog).spec
+        filled = fill_volumes(load_layout(self.environment_path), None, self.catalog)
+        return build_scene(filled.layout, self.catalog).spec
 
     def source_files(self) -> list[Path]:
         """Return the files the scene is built from."""

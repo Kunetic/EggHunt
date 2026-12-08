@@ -1,6 +1,9 @@
 """Shows the Stretch fetching the eggs of a task and dropping them in the basket, in MuJoCo's viewer.
 
-Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json
+Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json [--seed N]
+
+Volumes in the environment and the task are filled from the files' seeds; --seed uses another seed
+instead, for a new scene from the same files.
 
 The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom,
 and drag with the right mouse button to shift the view (it keeps following from there).
@@ -24,6 +27,7 @@ from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
 from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
+from scene_toolkit.spawning.filling import describe_left_out
 
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.
 VIEWER_CLOSE_SECONDS = 5.0  # Longest wait for the viewer's window to shut down.
@@ -41,9 +45,12 @@ def main() -> None:
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", type=Path, help="Path to a task file, in an environment's tasks/ folder.")
+    parser.add_argument("--seed", type=int, help="Seed for filling volumes, instead of the files' seeds.")
     args = parser.parse_args()
 
-    task_scene = load_task_scene(args.task)
+    task_scene = load_task_scene(args.task, args.seed)
+    if task_scene.left_out:
+        print(describe_left_out(task_scene.left_out))
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
     hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
