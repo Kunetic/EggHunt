@@ -3,15 +3,18 @@
 // and, on top of it, a task (the robot's start and the task's objects). One task is shown at a time.
 // Only the active layer can be edited; the other one is drawn faded, and locked.
 //
-//   ✓ Task: test_task          ▸     clicking the row edits the task; ▸ opens the task menu
+//   ✓ Task: test_task •        ▸     clicking the row edits the task; ▸ opens the task menu
 //     Environment: test_room • ▸     clicking the row edits the environment; ▸ opens the environment menu
 //
-// The task menu picks which task is shown, and makes, renames and deletes tasks.
-// Those are edits, so undo takes them back. It also runs the shown task (task_run.js). The environment menu opens, makes, renames and saves
-// environments (environment_menu.js). L switches between the two layers.
+// A • marks a layer with unsaved changes; each layer is saved on its own (saving.js).
+// The task menu picks which task is shown, makes, renames, deletes and saves tasks, and runs the shown one
+// (task_run.js). Making, renaming and deleting change the task files at once, so undo doesn't take them back.
+// The environment menu opens, makes, renames and saves environments (environment_menu.js).
+// L switches between the two layers.
 
 import { runAction, state } from "./editor_state.js";
-import { environmentName, fillEnvironmentMenu } from "./environment_menu.js";
+import { askTaskSaveName, environmentName, fillEnvironmentMenu, saveShownTask } from "./environment_menu.js";
+import { isUnsaved } from "./saving.js";
 import { runTask, stopRun } from "./task_run.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
 
@@ -51,20 +54,20 @@ export async function toggleLayer() {
 function showLayerMenu(taskMenuOpen = false) {
   const layers = state.layers;
   const box = openDropBox(anchor(), "left", "menu layer-menu");
-  const unsaved = state.file.unsaved ? " •" : "";
+  const dot = (unsaved) => (unsaved ? " •" : "");
 
   // Without a task there's nothing to edit, so clicking the task layer opens the task menu instead.
   const taskRow = layerRow(box, {
-    label: `Task: ${layers.task ?? "none"}`,
+    label: `Task: ${layers.task ?? "none"}${dot(layers.task && isUnsaved(layers.task))}`,
     checked: layers.active === "task",
     title: layers.task ? "Edit the task's robot start and objects (L)" : "Pick a task to edit, or make one",
     action: (toggleMenu) => (layers.task ? useLayer("task") : toggleMenu()),
-    menuTitle: "Pick, make, rename or delete tasks",
+    menuTitle: "Pick, make, rename, delete, save or run tasks",
     fillMenu: fillTaskMenu,
   });
 
   layerRow(box, {
-    label: `Environment: ${environmentName()}${unsaved}`,
+    label: `Environment: ${environmentName()}${dot(isUnsaved())}`,
     checked: layers.active === "environment",
     title: "Edit walls, doors, windows and furniture (L)",
     action: () => useLayer("environment"),
@@ -114,7 +117,7 @@ function layerRow(box, { label, checked, title, action, menuTitle, fillMenu }) {
   return { toggleMenu };
 }
 
-// Fill the task menu: the tasks to show, then making, renaming and deleting them.
+// Fill the task menu: the tasks to show (• for unsaved ones), then making, renaming, deleting, saving and running.
 // Picking a task shows it and edits it; picking No task edits the environment.
 function fillTaskMenu(box) {
   const layers = state.layers;
@@ -125,7 +128,7 @@ function fillTaskMenu(box) {
     addMenuHeading(box, "Tasks");
   }
   for (const name of layers.tasks) {
-    addMenuEntry(box, name, pick(name), { checked: name === layers.task });
+    addMenuEntry(box, `${name}${isUnsaved(name) ? " •" : ""}`, pick(name), { checked: name === layers.task });
   }
 
   // Tasks whose files couldn't be read are listed, but can't be picked until the file is fixed.
@@ -137,6 +140,14 @@ function fillTaskMenu(box) {
   addMenuEntry(box, "New task…", () => askTaskName("new_task"));
   addMenuEntry(box, "Rename task…", () => askTaskName("rename_task"), { disabled: !layers.task });
   addMenuEntry(box, "Delete task…", deleteTask, { disabled: !layers.task });
+
+  const onTask = layers.active === "task";
+  addMenuHeading(box);
+  addMenuEntry(box, "Save task", saveShownTask, { disabled: !layers.task, shortcut: onTask ? "Ctrl+S" : undefined });
+  addMenuEntry(box, "Save task as…", askTaskSaveName, {
+    disabled: !layers.task,
+    shortcut: onTask ? "Ctrl+Shift+S" : undefined,
+  });
 
   // Running the shown task, as it is in the editor; only when the project can run tasks.
   if (state.run.available) {
@@ -184,10 +195,10 @@ function askTaskName(action) {
   });
 }
 
-// Delete the shown task after asking; its file goes on Save, and undo brings it back.
+// Delete the shown task and its file, after asking; undo doesn't bring it back.
 async function deleteTask() {
   const name = state.layers.task;
-  if (window.confirm(`Delete task ${name}? Its file is removed when you save.`)) {
+  if (window.confirm(`Delete task ${name}? Its file is removed, and this can't be undone.`)) {
     await runAction("delete_task", { name });
     afterChange();
   }

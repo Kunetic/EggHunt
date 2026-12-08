@@ -1,18 +1,21 @@
 // The environment menu, opened with the ▸ next to the Environment layer in the layer menu (layers.js):
-// the environments to open, New environment, Rename, Save and Save as. An environment is saved with all its tasks.
+// the environments to open, New environment, Rename, Save environment and Save environment as.
 // The editor works on a preview; the real files only change on Save, so the menu
 // warns before New or opening another environment would throw away unsaved changes.
+// Save environment saves only environment.json (saving.js); Save environment as copies the folder with its tasks.
+// Ctrl+S and Ctrl+Shift+S save the active layer: the environment here, or the task (layers.js).
 // The server does the work; this module only asks for names and shows the result.
 
 import { fetchFiles } from "./api.js";
 import { runAction, state } from "./editor_state.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup } from "./popups.js";
+import { saveLayers, saveTaskAs } from "./saving.js";
 
 const UNSAVED_WARNING = "There are unsaved changes. Throw them away?";
 
 let afterSwitch = () => {};
 
-// Connect Ctrl+S and Ctrl+Shift+S, and the warning when leaving the page.
+// Connect Ctrl+S and Ctrl+Shift+S for the active layer, and the warning when leaving the page.
 // onSwitch is called after a new environment was made or another one opened, so the editor can fit it into view.
 export function connectEnvironmentMenu(onSwitch) {
   afterSwitch = onSwitch;
@@ -20,7 +23,12 @@ export function connectEnvironmentMenu(onSwitch) {
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
-      event.shiftKey ? askForName("save_as") : save();
+      const onTask = state.layers.active === "task";
+      if (event.shiftKey) {
+        onTask ? askTaskSaveName() : askForName("save_as");
+      } else {
+        onTask ? saveShownTask() : save();
+      }
     }
   });
 
@@ -38,8 +46,12 @@ export function showFileName() {
   const name = environmentName();
   const mark = document.getElementById("unsaved-mark");
 
+  const layers = [
+    ...(state.file.environment_unsaved ? ["the environment"] : []),
+    ...state.file.unsaved_tasks.map((task) => `task ${task}`),
+  ];
   mark.hidden = !state.file.unsaved;
-  mark.title = `Unsaved changes in ${name}`;
+  mark.title = `Unsaved changes in ${layers.join(", ") || name}`;
   document.title = `${state.file.unsaved ? "• " : ""}${name} - layout editor`;
 }
 
@@ -63,8 +75,12 @@ export async function fillEnvironmentMenu(box) {
   addMenuEntry(box, "Rename environment…", () => askForName("rename"), { disabled: !state.file.name });
 
   addMenuHeading(box);
-  addMenuEntry(box, "Save", save, { shortcut: "Ctrl+S" });
-  addMenuEntry(box, "Save as…", () => askForName("save_as"), { shortcut: "Ctrl+Shift+S" });
+  const onEnvironment = state.layers.active === "environment";
+  addMenuEntry(box, "Save environment", save, { shortcut: onEnvironment ? "Ctrl+S" : undefined });
+  addMenuEntry(box, "Save environment as…", () => askForName("save_as"), {
+    shortcut: onEnvironment ? "Ctrl+Shift+S" : undefined,
+    title: "Copy the environment, with all its tasks, to a new folder",
+  });
 }
 
 // Ask for a name for a new environment, Save as or Rename, then send it.
@@ -112,7 +128,7 @@ async function newEnvironment(name) {
   return sendName("save_as", name);
 }
 
-// Save the environment and its tasks; one that was never saved asks for a name first.
+// Save the environment; one that was never saved asks for a name first.
 async function save() {
   if (!state.file.name) {
     askForName("save_as");
@@ -120,7 +136,25 @@ async function save() {
   }
 
   closePopup();
-  await runAction("save");
+  await saveLayers(true, []);
+}
+
+// Save the shown task.
+export async function saveShownTask() {
+  closePopup();
+  await saveLayers(false, [state.layers.task]);
+}
+
+// Ask for a new name for the shown task, then save it under that name and edit that one.
+export function askTaskSaveName() {
+  const current = state.layers.task;
+  askName(document.getElementById("layers-anchor"), "left", {
+    title: `Save task ${current} as`,
+    value: current,
+    placeholder: "task name",
+    buttonLabel: "Save",
+    send: (name) => saveTaskAs(current, name),
+  });
 }
 
 // Open another environment, after asking when there are unsaved changes.

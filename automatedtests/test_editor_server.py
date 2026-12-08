@@ -188,24 +188,29 @@ def test_files_lists_the_environments(environment_url: str) -> None:
 
 
 def test_state_tells_the_environment_and_unsaved_changes(environment_url: str) -> None:
-    assert get(f"{environment_url}/api/layout")["file"] == {"name": "test_room", "unsaved": False}
+    assert get(f"{environment_url}/api/layout")["file"] == {
+        "name": "test_room",
+        "unsaved": False,
+        "environment_unsaved": False,
+        "unsaved_tasks": [],
+    }
 
     _, body = post(f"{environment_url}/api/add_wall", {"start": [1, 1], "end": [2, 1], "snap_radius": RADIUS})
-    assert body["file"]["unsaved"]
+    assert body["file"]["environment_unsaved"]
 
-    status, body = post(f"{environment_url}/api/save", {})
+    status, body = post(f"{environment_url}/api/save", {"environment": True})
     assert status == 200
     assert not body["file"]["unsaved"]
 
 
 def test_new_environment_then_save_as(environment_url: str) -> None:
     _, body = post(f"{environment_url}/api/new_environment", {})
-    assert body["file"] == {"name": None, "unsaved": True}
+    assert body["file"]["name"] is None and body["file"]["unsaved"]
     assert body["layers"]["tasks"] == []
 
-    status, body = post(f"{environment_url}/api/save", {})
+    status, body = post(f"{environment_url}/api/save", {"environment": True})
     assert status == 400
-    assert "Save as" in body["error"]
+    assert "Save environment as" in body["error"]
 
     status, body = post(f"{environment_url}/api/save_as", {"name": "fresh"})
     assert status == 200

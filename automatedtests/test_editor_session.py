@@ -82,14 +82,84 @@ def test_preview_holds_the_shown_task_only(session: EditorSession) -> None:
     assert not preview_task.exists()
 
 
-def test_save_writes_the_environment_and_its_tasks(task_session: EditorSession) -> None:
-    add_test_wall(task_session)
-    moved = move_task_item(task_session.task, "robot", 1.0, 0.0)
-    task_session.commit(task_session.document.with_task("test_task", moved))
-    task_session.save()
+def move_test_robot(session: EditorSession) -> None:
+    """Commit the test task with its robot moved 1 m along x."""
 
+    moved = move_task_item(session.document.tasks["test_task"], "robot", 1.0, 0.0)
+    session.commit(session.document.with_task("test_task", moved))
+
+
+def saved_robot_x(session: EditorSession) -> float:
+    """Return where the robot starts in the test task's file."""
+
+    return load_task(task_file(session.folder, "test_task")).robot_start.x
+
+
+def add_second_table(session: EditorSession) -> None:
+    """Commit a second table in the environment, and the test task's egg moved onto it."""
+
+    table = session.layout.objects[0]
+    second = replace(table, id="table2", anchor=replace(table.anchor, x=table.anchor.x + 1.0))
+    layout = replace(session.layout, objects=[*session.layout.objects, second])
+    task = session.document.tasks["test_task"]
+    objects = [
+        replace(item, anchor=replace(item.anchor, object="table2")) if item.id == "egg1" else item
+        for item in task.objects
+    ]
+    session.commit(Document(layout, {"test_task": replace(task, objects=objects)}))
+
+
+def test_each_layer_saves_on_its_own(task_session: EditorSession) -> None:
+    add_test_wall(task_session)
+    move_test_robot(task_session)
+    assert task_session.environment_unsaved and task_session.unsaved_tasks == ["test_task"]
+
+    assert task_session.save(environment=False, tasks=["test_task"]) == {}
+    assert saved_robot_x(task_session) == 2.5 and room_walls(task_session) == 4
+    assert task_session.unsaved_tasks == [] and task_session.environment_unsaved
+
+    assert task_session.save(environment=True, tasks=[]) == {}
     assert room_walls(task_session) == 5
-    assert load_task(task_file(task_session.folder, "test_task")).robot_start.x == 2.5
+    assert not task_session.unsaved
+
+
+def test_saving_a_task_that_needs_the_environment_asks_first(session: EditorSession) -> None:
+    add_second_table(session)
+
+    # The egg now rests on a table only the unsaved environment has.
+    assert session.save(environment=False, tasks=["test_task"]) == {"also": {"environment": True, "tasks": []}}
+    assert session.unsaved_tasks == ["test_task"]
+
+    assert session.save(environment=False, tasks=["test_task"], confirmed=True) == {}
+    assert not session.unsaved
+
+
+def test_saving_an_environment_that_breaks_a_task_file_asks_first(session: EditorSession) -> None:
+    add_second_table(session)
+    session.save(environment=True, tasks=["test_task"])
+
+    # Moving the egg back lets the second table go, but the task file still puts the egg on it.
+    task = session.document.tasks["test_task"]
+    objects = [
+        replace(item, anchor=replace(item.anchor, object="table1")) if item.id == "egg1" else item
+        for item in task.objects
+    ]
+    layout = replace(session.layout, objects=session.layout.objects[:1])
+    session.commit(Document(layout, {"test_task": replace(task, objects=objects)}))
+
+    assert session.save(environment=True, tasks=[]) == {"also": {"environment": False, "tasks": ["test_task"]}}
+    assert session.save(environment=True, tasks=[], confirmed=True) == {}
+    assert not session.unsaved
+
+
+def test_save_task_as_keeps_the_old_task_as_saved(task_session: EditorSession) -> None:
+    move_test_robot(task_session)
+
+    assert task_session.save_task_as("test_task", "variant") == {}
+    assert task_session.shown_task == "variant" and task_session.layer == "task"
+    assert task_names(task_session.folder) == ["test_task", "variant"]
+    assert task_session.document.tasks["test_task"].robot_start.x == 1.5
+    assert load_task(task_file(task_session.folder, "variant")).robot_start.x == 2.5
     assert not task_session.unsaved
 
 
@@ -124,23 +194,21 @@ def test_an_edit_that_breaks_a_task_is_refused(session: EditorSession) -> None:
         session.commit(Document(layout, session.document.tasks))
 
 
-def test_new_task_is_shown_and_edited_and_saved_on_save(session: EditorSession) -> None:
+def test_new_task_is_shown_edited_and_saved_at_once(session: EditorSession) -> None:
     session.new_task("fresh")
 
     assert session.editing_task == "fresh"
     assert (session.task.robot_start.x, session.task.robot_start.y) == (2.0, 2.5)
-    assert task_names(session.folder) == ["test_task"]
-
-    session.save()
     assert task_names(session.folder) == ["fresh", "test_task"]
+    assert not session.unsaved
 
 
-def test_new_task_can_be_undone(session: EditorSession) -> None:
+def test_undo_keeps_a_new_task(session: EditorSession) -> None:
+    add_test_wall(session)
     session.new_task("fresh")
     session.undo()
 
-    assert "fresh" not in session.document.tasks
-    assert session.shown_task is None and session.layer == "environment"
+    assert "fresh" in session.document.tasks and len(session.layout.walls) == 4
 
 
 def test_task_names_must_be_free_and_plain(session: EditorSession) -> None:
@@ -150,16 +218,16 @@ def test_task_names_must_be_free_and_plain(session: EditorSession) -> None:
         session.new_task("a task")
 
 
-def test_renamed_and_deleted_tasks_change_files_on_save(session: EditorSession) -> None:
+def test_renamed_and_deleted_tasks_change_files_at_once(session: EditorSession) -> None:
     session.show_task("test_task")
     session.rename_task("test_task", "easter")
     assert session.shown_task == "easter"
+    assert task_names(session.folder) == ["easter"]
 
     session.new_task("spare")
     session.delete_task("spare")
-    session.save()
-
     assert task_names(session.folder) == ["easter"]
+    assert not session.unsaved
 
 
 def test_task_layer_needs_a_shown_task(session: EditorSession) -> None:
@@ -182,7 +250,7 @@ def test_broken_task_is_listed_and_the_rest_opens(folders: EditorFolders) -> Non
         session.show_task("broken")
 
     # Saving keeps the broken file, so it can still be fixed by hand.
-    session.save()
+    session.save(environment=True, tasks=["test_task"])
     assert task_names(session.folder) == ["broken", "test_task"]
 
 
@@ -191,8 +259,8 @@ def test_new_environment_is_one_unsaved_room(session: EditorSession) -> None:
 
     assert len(session.layout.walls) == 4 and session.document.tasks == {}
     assert session.name is None and session.unsaved
-    with pytest.raises(ValueError, match="Save as"):
-        session.save()
+    with pytest.raises(ValueError, match="Save environment as"):
+        session.save(environment=True, tasks=[])
 
 
 def test_save_as_copies_the_environment_with_its_tasks(session: EditorSession) -> None:
