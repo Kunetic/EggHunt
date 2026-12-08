@@ -38,7 +38,7 @@ from egghunt.robot.stretch_geometry import (
     WRIST_STOWED,
     WRIST_STRAIGHT,
 )
-from egghunt.task.table_egg import TableEgg
+from egghunt.task.egg_reach import EggTarget
 from egghunt.world.world_events import DROPPED
 
 DRIVING_HEIGHT = LIFT_MIN_FOR_STOWING + 0.05 + GRASP_ABOVE_LIFT  # Grasp point height while driving empty-handed.
@@ -109,7 +109,7 @@ def carrying(flow: Flow) -> Flow:
     return {name: (state, {**next_states, DROPPED: "egg_dropped"}) for name, (state, next_states) in flow.items()}
 
 
-def make_egg_hunt(eggs: list[TableEgg], basket_id: str) -> StateMachine:
+def make_egg_hunt(eggs: list[EggTarget], basket_id: str) -> StateMachine:
     """Make a state machine that fetches the eggs in order and drops them in the basket."""
 
     memory = HuntMemory(

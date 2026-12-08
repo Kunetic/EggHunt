@@ -18,7 +18,7 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 
-from egghunt.prefabs.basket import BASKET_ID, is_inside_basket
+from egghunt.prefabs.basket import is_inside_basket
 from egghunt.robot.control_loop import CONTROL_RATE, run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
@@ -46,8 +46,8 @@ def main() -> None:
     task_scene = load_task_scene(args.task)
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
-    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
-    tracked = {egg.egg_id: "egg" for egg in task_scene.eggs} | {BASKET_ID: "basket"}
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
+    tracked = task_scene.tracked()
 
     threads_before = set(threading.enumerate())
     viewer = mujoco.viewer.launch_passive(model, data)
@@ -121,7 +121,7 @@ def follow_lift(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[
 def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> None:
     """Print how the hunt went and how many eggs ended up in the basket."""
 
-    basket = task_scene.task.basket
+    basket = task_scene.basket
     in_basket = sum(is_inside_basket(tuple(data.body(egg.egg_id).xpos), basket) for egg in task_scene.eggs)
     outcome = f"failed in state '{hunt.failed_in}'" if hunt.failed else "finished"
     print(f"Hunt {outcome} after {data.time:.1f} s; {in_basket} of {len(task_scene.eggs)} eggs in the basket.")

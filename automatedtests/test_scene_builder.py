@@ -5,9 +5,8 @@ from pathlib import Path
 import mujoco
 import pytest
 
-from egghunt.project_folders import PREFAB_FOLDER
+from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.layout.layout_file import load_layout
-from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.scene.scene_builder import WALL_GROUP, build_scene
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
@@ -17,7 +16,7 @@ TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
 def model() -> mujoco.MjModel:
     """Build and compile the test room."""
 
-    return build_scene(load_layout(TEST_ROOM), PrefabLibrary([PREFAB_FOLDER])).spec.compile()
+    return build_scene(load_layout(TEST_ROOM), egghunt_catalog()).spec.compile()
 
 
 def test_walls_corners_and_table_exist(model: mujoco.MjModel) -> None:

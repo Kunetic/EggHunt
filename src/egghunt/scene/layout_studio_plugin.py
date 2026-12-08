@@ -11,13 +11,11 @@ from pathlib import Path
 import mujoco
 from mujoco.studio import messages, plugin
 
-from egghunt.project_folders import PREFAB_FOLDER
 from egghunt.robot.stretch_model import find_stretch_xml
-from egghunt.task.task_file import is_task_file, load_task
-from egghunt.task.task_scene import load_task_scene
+from egghunt.task.task_scene import egghunt_catalog, load_task_scene
 from scene_toolkit.layout.layout_file import load_layout
-from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.task.task_file import is_task_file, load_task
 
 
 class LayoutScenePlugin(plugin.SimPlugin):
@@ -54,7 +52,7 @@ class LayoutScenePlugin(plugin.SimPlugin):
         if is_task_file(self.path):
             return load_task_scene(self.path).spec
 
-        return build_scene(load_layout(self.path), PrefabLibrary([PREFAB_FOLDER])).spec
+        return build_scene(load_layout(self.path), egghunt_catalog()).spec
 
     def source_files(self) -> list[Path]:
         """Return the files the scene is built from."""

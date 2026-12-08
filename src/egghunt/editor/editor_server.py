@@ -14,8 +14,6 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from egghunt.editor.editor_session import Document, EditorSession
-from egghunt.task.task_edits import TASK_ITEM_IDS, move_task_item, rotate_task_item, set_task_properties
-from egghunt.task.task_file import Task, task_to_dict
 from scene_toolkit.layout.item_edits import (
     add_opening,
     delete_item,
@@ -27,6 +25,8 @@ from scene_toolkit.layout.item_edits import (
 from scene_toolkit.layout.layout_file import Layout, layout_to_dict
 from scene_toolkit.layout.property_edits import set_properties
 from scene_toolkit.layout.wall_edits import add_wall, move_node, move_wall
+from scene_toolkit.task.task_edits import TASK_ITEM_IDS, move_task_item, rotate_task_item, set_task_properties
+from scene_toolkit.task.task_file import Task, task_to_dict
 
 # Each edit takes the current document and the request's parameters,
 # and returns the new document plus any extra result the editor needs.

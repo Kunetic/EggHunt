@@ -6,9 +6,9 @@ Every function returns a new task; the old one is left unchanged.
 
 from dataclasses import replace
 
-from egghunt.task.task_file import Task
 from scene_toolkit.layout.item_edits import shifted, turned
 from scene_toolkit.layout.property_edits import read_numbers
+from scene_toolkit.task.task_file import Task
 
 ROBOT_ID = "robot"  # The robot's start spot has no id of its own in the task file; the editor calls it "robot".
 TASK_ITEM_IDS = {ROBOT_ID}

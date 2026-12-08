@@ -93,33 +93,33 @@ def test_resizing_below_the_minimum_width_is_refused(layout) -> None:
 def test_table_moves_by_whole_grid_steps(layout) -> None:
     new = move_item(layout, "table1", 0.48, -1.02)
 
-    table = new.furniture[0]
+    table = new.objects[0].anchor
     assert (table.x, table.y, table.rotation) == (pytest.approx(2.5), pytest.approx(2.5), 0)
-    assert layout.furniture[0].x == 2.0
+    assert layout.objects[0].anchor.x == 2.0
 
 
 def test_moving_an_unknown_item_is_refused(layout) -> None:
-    with pytest.raises(ValueError, match="Unknown furniture"):
+    with pytest.raises(ValueError, match="Unknown object"):
         move_item(layout, "w1", 1.0, 0.0)
 
 
 def test_rotation_close_to_45_degrees_snaps_to_it(layout) -> None:
     new = rotate_item(layout, "table1", 48.7)
 
-    assert new.furniture[0].rotation == 45
+    assert new.objects[0].anchor.rotation == 45
 
 
 def test_rotation_away_from_45_degrees_is_rounded(layout) -> None:
     new = rotate_item(layout, "table1", 31.6)
 
-    assert new.furniture[0].rotation == 32
+    assert new.objects[0].anchor.rotation == 32
 
 
 def test_rotation_is_kept_between_0_and_360(layout) -> None:
-    assert rotate_item(layout, "table1", -90.2).furniture[0].rotation == 270
-    assert rotate_item(layout, "table1", 358).furniture[0].rotation == 0
+    assert rotate_item(layout, "table1", -90.2).objects[0].anchor.rotation == 270
+    assert rotate_item(layout, "table1", 358).objects[0].anchor.rotation == 0
 
 
 def test_rotating_an_unknown_item_is_refused(layout) -> None:
-    with pytest.raises(ValueError, match="Unknown furniture"):
+    with pytest.raises(ValueError, match="Unknown object"):
         rotate_item(layout, "door1", 10)

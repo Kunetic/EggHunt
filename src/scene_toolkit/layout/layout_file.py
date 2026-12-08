@@ -2,7 +2,8 @@
 
 A layout file describes one apartment seen from above.
 It lists wall corners (nodes), the walls between them, doors and windows in those walls,
-and furniture. What happens in the apartment, like where the robot starts, is in a task file.
+and the objects in it, like furniture (see placed_objects.py).
+What happens in the apartment, like where the robot starts, is in a task file.
 Walls share nodes, so moving one corner moves every wall connected to it.
 The scene builder turns a layout into a MuJoCo scene.
 All lengths are in meters and all rotations in degrees.
@@ -14,8 +15,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from scene_toolkit.json_files import save_json
+from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor, object_from_dict, object_to_dict
 
-LAYOUT_VERSION = 1
+LAYOUT_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -56,28 +58,13 @@ class Opening:
 
 
 @dataclass(frozen=True)
-class Furniture:
-    """A piece of furniture standing on the floor.
-
-    Position is the center of the piece. Size is width, depth and height.
-    """
-
-    id: str
-    type: str
-    x: float
-    y: float
-    rotation: float
-    size: tuple[float, float, float]
-
-
-@dataclass(frozen=True)
 class Layout:
     """Everything in one apartment layout."""
 
     nodes: dict[str, Node]
     walls: list[Wall]
     openings: list[Opening]
-    furniture: list[Furniture]
+    objects: list[PlacedObject]
 
     def wall_ends(self, wall: Wall) -> tuple[Node, Node]:
         """Return the start and end node of a wall."""
@@ -104,7 +91,7 @@ class Layout:
     def new_id(self, prefix: str) -> str:
         """Return an unused id made of a prefix and a number, like "w7"."""
 
-        used = {*self.nodes, *(item.id for item in [*self.walls, *self.openings, *self.furniture])}
+        used = {*self.nodes, *(item.id for item in [*self.walls, *self.openings, *self.objects])}
         number = 1
         while f"{prefix}{number}" in used:
             number += 1
@@ -125,7 +112,7 @@ def load_layout(path: Path) -> Layout:
         nodes={node["id"]: Node(**node) for node in data["nodes"]},
         walls=[Wall(**wall) for wall in data["walls"]],
         openings=[Opening(**opening) for opening in data.get("openings", [])],
-        furniture=[Furniture(**{**piece, "size": tuple(piece["size"])}) for piece in data.get("furniture", [])],
+        objects=[object_from_dict(item) for item in data.get("objects", [])],
     )
 
     check_layout(layout)
@@ -141,7 +128,7 @@ def layout_to_dict(layout: Layout) -> dict:
         "nodes": [asdict(node) for node in layout.nodes.values()],
         "walls": [asdict(wall) for wall in layout.walls],
         "openings": [asdict(opening) for opening in layout.openings],
-        "furniture": [{**asdict(piece), "size": list(piece.size)} for piece in layout.furniture],
+        "objects": [object_to_dict(item) for item in layout.objects],
     }
 
 
@@ -157,13 +144,14 @@ def check_layout(layout: Layout) -> None:
     check_unique_ids(layout)
     check_walls(layout)
     check_openings(layout)
+    check_anchors(layout.objects, layout, {item.id for item in layout.objects})
 
 
 def check_unique_ids(layout: Layout) -> None:
     """Make sure no two items in the layout share an id."""
 
     ids = [*layout.nodes]
-    ids += [item.id for item in [*layout.walls, *layout.openings, *layout.furniture]]
+    ids += [item.id for item in [*layout.walls, *layout.openings, *layout.objects]]
 
     duplicates = sorted({item_id for item_id in ids if ids.count(item_id) > 1})
     if duplicates:
@@ -205,6 +193,21 @@ def check_openings(layout: Layout) -> None:
         for first, second in zip(openings, openings[1:]):
             if first.offset + first.width > second.offset:
                 raise ValueError(describe_overlap(first.type, second.type))
+
+
+def check_anchors(objects: list[PlacedObject], layout: Layout, object_ids: set[str]) -> None:
+    """Make sure every object is anchored to a wall or object that exists, and not to itself.
+
+    object_ids are the objects that may be anchored to; a task's objects may also use the layout's.
+    """
+
+    wall_ids = {wall.id for wall in layout.walls}
+    for item in objects:
+        anchor = item.anchor
+        if isinstance(anchor, WallAnchor) and anchor.wall not in wall_ids:
+            raise ValueError(f"Object {item.id} stands against unknown wall {anchor.wall}")
+        if isinstance(anchor, ObjectAnchor) and (anchor.object not in object_ids or anchor.object == item.id):
+            raise ValueError(f"Object {item.id} is anchored to unknown object {anchor.object}")
 
 
 def describe_overlap(first_type: str, second_type: str) -> str:

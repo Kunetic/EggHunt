@@ -1,4 +1,4 @@
-"""Edits the things in a layout other than walls: doors, windows and furniture.
+"""Edits the things in a layout other than walls: doors, windows and objects.
 
 It also offers one delete that works for anything with an id, so the editor
 doesn't need to know what kind of item is selected.
@@ -9,7 +9,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TypeVar
 
-from scene_toolkit.layout.layout_file import Furniture, Layout, Opening
+from scene_toolkit.layout.layout_file import Layout, Opening
+from scene_toolkit.layout.placed_objects import FloorAnchor, PlacedObject, WallAnchor
 from scene_toolkit.layout.snapping import GRID_SIZE, find_nearest_wall
 from scene_toolkit.layout.wall_edits import delete_node, delete_wall, find_wall
 
@@ -20,7 +21,7 @@ OPENING_DEFAULTS = {
 }
 MIN_OPENING_WIDTH = 0.3
 
-# Anything with an x, y position and a rotation, like furniture or the robot's start spot.
+# Anything with an x, y position and a rotation, like an object's anchor or the robot's start spot.
 Placed = TypeVar("Placed")
 
 # Turned items snap to multiples of this many degrees when they're within the tolerance.
@@ -87,15 +88,25 @@ def resize_opening(layout: Layout, opening_id: str, near: float, far: float) -> 
 
 
 def move_item(layout: Layout, item_id: str, delta_x: float, delta_y: float) -> Layout:
-    """Shift a piece of furniture, keeping its rotation."""
+    """Shift an object that stands on the floor, keeping its rotation."""
 
-    return change_furniture(layout, item_id, lambda piece: shifted(piece, delta_x, delta_y))
+    def move(item: PlacedObject) -> PlacedObject:
+        if not isinstance(item.anchor, FloorAnchor):
+            raise ValueError(f"{item.id} is anchored to something else and can't be moved on its own yet")
+        return replace(item, anchor=shifted(item.anchor, delta_x, delta_y))
+
+    return change_object(layout, item_id, move)
 
 
 def rotate_item(layout: Layout, item_id: str, rotation: float) -> Layout:
-    """Turn a piece of furniture to an angle in degrees."""
+    """Turn an object to an angle in degrees; one against a wall always faces away from it."""
 
-    return change_furniture(layout, item_id, lambda piece: turned(piece, rotation))
+    def turn(item: PlacedObject) -> PlacedObject:
+        if isinstance(item.anchor, WallAnchor):
+            raise ValueError(f"{item.id} stands against a wall and always faces away from it")
+        return replace(item, anchor=turned(item.anchor, rotation))
+
+    return change_object(layout, item_id, turn)
 
 
 def shifted(item: Placed, delta_x: float, delta_y: float) -> Placed:
@@ -119,13 +130,13 @@ def turned(item: Placed, rotation: float) -> Placed:
     return replace(item, rotation=rotation % 360)
 
 
-def change_furniture(layout: Layout, item_id: str, change: Callable[[Furniture], Furniture]) -> Layout:
-    """Return a layout where a piece of furniture is swapped for its changed version."""
+def change_object(layout: Layout, item_id: str, change: Callable[[PlacedObject], PlacedObject]) -> Layout:
+    """Return a layout where an object is swapped for its changed version."""
 
-    if not any(piece.id == item_id for piece in layout.furniture):
-        raise ValueError(f"Unknown furniture {item_id}")
+    if not any(item.id == item_id for item in layout.objects):
+        raise ValueError(f"Unknown object {item_id}")
 
-    return replace(layout, furniture=[change(piece) if piece.id == item_id else piece for piece in layout.furniture])
+    return replace(layout, objects=[change(item) if item.id == item_id else item for item in layout.objects])
 
 
 def find_opening(layout: Layout, opening_id: str) -> Opening:
@@ -145,7 +156,7 @@ def replace_opening(layout: Layout, changed: Opening) -> Layout:
 
 
 def delete_item(layout: Layout, item_id: str) -> Layout:
-    """Delete a node, wall, door, window or piece of furniture by its id."""
+    """Delete a node, wall, door, window or object by its id."""
 
     if item_id in layout.nodes:
         return delete_node(layout, item_id)
@@ -154,8 +165,8 @@ def delete_item(layout: Layout, item_id: str) -> Layout:
         return delete_wall(layout, item_id)
 
     openings = [opening for opening in layout.openings if opening.id != item_id]
-    furniture = [piece for piece in layout.furniture if piece.id != item_id]
-    if len(openings) == len(layout.openings) and len(furniture) == len(layout.furniture):
+    objects = [item for item in layout.objects if item.id != item_id]
+    if len(openings) == len(layout.openings) and len(objects) == len(layout.objects):
         raise ValueError(f"Unknown item {item_id}")
 
-    return replace(layout, openings=openings, furniture=furniture)
+    return replace(layout, openings=openings, objects=objects)

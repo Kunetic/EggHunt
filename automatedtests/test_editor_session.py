@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from egghunt.editor.editor_session import Document, EditorSession
-from egghunt.task.task_edits import move_task_item
-from egghunt.task.task_file import load_task
 from scene_toolkit.layout.layout_file import Layout, load_layout
 from scene_toolkit.layout.wall_edits import add_wall
+from scene_toolkit.task.task_edits import move_task_item
+from scene_toolkit.task.task_file import load_task
 
 DATA = Path(__file__).parent / "data"
 TEST_ROOM = DATA / "test_room.json"
@@ -75,7 +75,7 @@ def test_broken_layout_is_refused_and_not_saved(session: EditorSession) -> None:
         nodes=session.layout.nodes,
         walls=session.layout.walls,
         openings=[*session.layout.openings, session.layout.openings[0]],
-        furniture=session.layout.furniture,
+        objects=session.layout.objects,
     )
 
     with pytest.raises(ValueError):

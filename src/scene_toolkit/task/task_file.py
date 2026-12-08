@@ -1,20 +1,24 @@
 """Reads and writes task files.
 
 A task file describes what happens in one layout: where the robot starts,
-where the basket stands, and which eggs to place. It points to its layout file,
-so one layout can be used by many tasks. The layout path is stored relative
-to the task file, so the files can move together.
+and the objects the task adds, like eggs on a table or a basket on the floor.
+Task objects use the same format as layout objects, and may be anchored to the layout's
+walls and objects. What the objects mean (which ones are eggs) is up to the project using them.
+
+A task file points to its layout file, so one layout can be used by many tasks.
+The layout path is stored relative to the task file, so the files can move together.
 All lengths are in meters and all rotations in degrees.
 """
 
 import json
-import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from scene_toolkit.json_files import save_json
+from scene_toolkit.layout.layout_file import Layout, check_anchors
+from scene_toolkit.layout.placed_objects import PlacedObject, object_from_dict, object_to_dict
 
-TASK_VERSION = 1
+TASK_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -27,30 +31,12 @@ class RobotStart:
 
 
 @dataclass(frozen=True)
-class Basket:
-    """Where the basket for the eggs stands on the floor."""
-
-    x: float
-    y: float
-    rotation: float
-
-
-@dataclass(frozen=True)
-class EggSpot:
-    """An egg to place, and the table to place it on."""
-
-    id: str
-    table: str
-
-
-@dataclass(frozen=True)
 class Task:
     """Everything in one task file."""
 
     layout_path: Path
     robot_start: RobotStart
-    basket: Basket
-    eggs: list[EggSpot]
+    objects: list[PlacedObject]
 
 
 def is_task_file(path: Path) -> bool:
@@ -69,8 +55,7 @@ def load_task(path: Path) -> Task:
     return Task(
         layout_path=(path.parent / data["layout"]).resolve(),
         robot_start=RobotStart(**data["robot_start"]),
-        basket=Basket(**data["basket"]),
-        eggs=[EggSpot(**egg) for egg in data.get("eggs", [])],
+        objects=[object_from_dict(item) for item in data.get("objects", [])],
     )
 
 
@@ -79,10 +64,9 @@ def task_to_dict(task: Task, path: Path) -> dict:
 
     return {
         "version": TASK_VERSION,
-        "layout": Path(os.path.relpath(task.layout_path, path.parent)).as_posix(),
+        "layout": task.layout_path.relative_to(path.resolve().parent, walk_up=True).as_posix(),
         "robot_start": asdict(task.robot_start),
-        "basket": asdict(task.basket),
-        "eggs": [asdict(egg) for egg in task.eggs],
+        "objects": [object_to_dict(item) for item in task.objects],
     }
 
 
@@ -90,3 +74,16 @@ def save_task(task: Task, path: Path) -> None:
     """Write a task to a file, safely for programs watching it."""
 
     save_json(task_to_dict(task, path), path)
+
+
+def check_task(task: Task, layout: Layout) -> None:
+    """Raise a ValueError when the task's objects clash with the layout's ids or are anchored to nothing."""
+
+    layout_ids = {*layout.nodes, *(item.id for item in [*layout.walls, *layout.openings, *layout.objects])}
+    task_ids = [item.id for item in task.objects]
+
+    duplicates = sorted({item_id for item_id in task_ids if task_ids.count(item_id) > 1 or item_id in layout_ids})
+    if duplicates:
+        raise ValueError(f"Task object ids already in use: {duplicates}")
+
+    check_anchors(task.objects, layout, {*task_ids, *(item.id for item in layout.objects)})

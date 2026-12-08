@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.task.task_edits import move_task_item, rotate_task_item, set_task_properties
-from egghunt.task.task_file import load_task
+from scene_toolkit.task.task_edits import move_task_item, rotate_task_item, set_task_properties
+from scene_toolkit.task.task_file import load_task
 
 TEST_TASK = Path(__file__).parent / "data" / "test_task.json"
 

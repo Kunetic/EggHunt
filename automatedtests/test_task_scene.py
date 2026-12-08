@@ -5,7 +5,6 @@ from pathlib import Path
 import mujoco
 import pytest
 
-from egghunt.prefabs.basket import BASKET_ID
 from egghunt.robot.stretch_model import find_stretch_xml
 from egghunt.task.task_scene import TaskScene, load_task_scene
 
@@ -56,6 +55,6 @@ def test_basket_and_egg_are_placed(task_scene: TaskScene, model: mujoco.MjModel)
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
 
-    assert data.body(BASKET_ID).xpos[:2] == pytest.approx((3.3, 0.8))
+    assert data.body(task_scene.basket.id).xpos[:2] == pytest.approx((3.3, 0.8))
     assert [egg.egg_id for egg in task_scene.eggs] == ["egg1"]
     assert data.body("egg1").xpos == pytest.approx(task_scene.eggs[0].position)

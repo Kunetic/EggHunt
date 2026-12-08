@@ -10,8 +10,8 @@ Saving right away is what lets MuJoCo Studio show each edit live.
 from dataclasses import dataclass
 from pathlib import Path
 
-from egghunt.task.task_file import Task, is_task_file, load_task, save_task
 from scene_toolkit.layout.layout_file import Layout, check_layout, load_layout, save_layout
+from scene_toolkit.task.task_file import Task, check_task, is_task_file, load_task, save_task
 
 MAX_HISTORY = 200
 
@@ -74,6 +74,8 @@ class EditorSession:
         """
 
         check_layout(document.layout)
+        if document.task:
+            check_task(document.task, document.layout)
 
         # Add the new version after the current one and forget the oldest versions.
         del self.history[self.position + 1 :]

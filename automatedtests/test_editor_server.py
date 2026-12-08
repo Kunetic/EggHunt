@@ -85,7 +85,7 @@ def test_rotate_item_turns_the_table(base_url: str) -> None:
     status, body = post(f"{base_url}/api/rotate_item", {"id": "table1", "rotation": 30.4})
 
     assert status == 200
-    assert body["layout"]["furniture"][0]["rotation"] == 30
+    assert body["layout"]["objects"][0]["anchor"]["rotation"] == 30
 
 
 def test_refused_action_returns_the_reason_and_unchanged_layout(base_url: str) -> None:

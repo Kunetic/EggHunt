@@ -6,24 +6,30 @@ Each kind of item has its own set of fields that may be changed.
 
 from dataclasses import replace
 
-from scene_toolkit.layout.layout_file import Furniture, Layout
+from scene_toolkit.layout.layout_file import Layout
+from scene_toolkit.layout.placed_objects import PlacedObject, WallAnchor
 
 # The fields the editor may change, per kind of item.
 EDITABLE_FIELDS = {
     "node": {"x", "y"},
     "wall": {"thickness", "height"},
     "opening": {"offset", "width", "height", "sill"},
-    "furniture": {"x", "y", "rotation", "width", "depth", "height"},
+    "object": {"x", "y", "rotation", "along", "gap", "width", "depth", "height"},
 }
 
 # Fields that must be larger than zero.
 SIZE_FIELDS = {"thickness", "height", "width", "depth"}
 
 # Names used in messages, matching the labels in the editor's properties box.
-FIELD_LABELS = {"offset": "From wall start", "sill": "Sill height"}
+FIELD_LABELS = {"offset": "From wall start", "sill": "Sill height", "along": "Along wall"}
 
-# Furniture keeps its size as one (width, depth, height) list.
-FURNITURE_SIZE_FIELDS = ("width", "depth", "height")
+# An object's size setting is one (width, depth, height) list.
+SIZE_PARAM = "size"
+SIZE_PARTS = ("width", "depth", "height")
+
+# The anchor fields an object has, by whether it stands against a wall.
+WALL_ANCHOR_FIELDS = {"along", "gap"}
+OTHER_ANCHOR_FIELDS = {"x", "y", "rotation"}
 
 
 def set_properties(layout: Layout, item_id: str, values: dict[str, float]) -> Layout:
@@ -47,8 +53,8 @@ def set_properties(layout: Layout, item_id: str, values: dict[str, float]) -> La
         openings = [replace(opening, **numbers) if opening.id == item_id else opening for opening in layout.openings]
         return replace(layout, openings=openings)
 
-    furniture = [change_furniture(piece, numbers) if piece.id == item_id else piece for piece in layout.furniture]
-    return replace(layout, furniture=furniture)
+    objects = [change_object(item, numbers) if item.id == item_id else item for item in layout.objects]
+    return replace(layout, objects=objects)
 
 
 def find_kind(layout: Layout, item_id: str) -> str:
@@ -60,8 +66,8 @@ def find_kind(layout: Layout, item_id: str) -> str:
         return "wall"
     if any(opening.id == item_id for opening in layout.openings):
         return "opening"
-    if any(piece.id == item_id for piece in layout.furniture):
-        return "furniture"
+    if any(item.id == item_id for item in layout.objects):
+        return "object"
 
     raise ValueError(f"Unknown item {item_id}")
 
@@ -90,10 +96,22 @@ def read_numbers(kind: str, values: dict, allowed: set[str] | None = None) -> di
     return numbers
 
 
-def change_furniture(piece: Furniture, numbers: dict[str, float]) -> Furniture:
-    """Return a piece of furniture with changed position, rotation or size."""
+def change_object(item: PlacedObject, numbers: dict[str, float]) -> PlacedObject:
+    """Return an object with changed anchor fields or size.
 
-    size = tuple(numbers.get(name, current) for name, current in zip(FURNITURE_SIZE_FIELDS, piece.size))
-    placement = {name: value for name, value in numbers.items() if name not in FURNITURE_SIZE_FIELDS}
+    Only the fields its anchor has can change, and a size only when the object has a size setting.
+    """
 
-    return replace(piece, size=size, **placement)
+    anchor_fields = WALL_ANCHOR_FIELDS if isinstance(item.anchor, WallAnchor) else OTHER_ANCHOR_FIELDS
+    size_fields = set(SIZE_PARTS) if SIZE_PARAM in item.params else set()
+    unknown = set(numbers) - anchor_fields - size_fields
+    if unknown:
+        raise ValueError(f"{item.id} has no field {', '.join(sorted(unknown))}")
+
+    # Change the anchor, and the size setting part by part.
+    anchor = replace(item.anchor, **{name: value for name, value in numbers.items() if name in anchor_fields})
+    params = dict(item.params)
+    if size_fields & set(numbers):
+        params[SIZE_PARAM] = [numbers.get(name, current) for name, current in zip(SIZE_PARTS, item.params[SIZE_PARAM])]
+
+    return replace(item, anchor=anchor, params=params)

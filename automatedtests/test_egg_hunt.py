@@ -10,7 +10,7 @@ from pathlib import Path
 import mujoco
 import pytest
 
-from egghunt.prefabs.basket import BASKET_ID, is_inside_basket
+from egghunt.prefabs.basket import is_inside_basket
 from egghunt.prefabs.egg import EGG_RADIUS
 from egghunt.robot.control_loop import run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
@@ -53,25 +53,25 @@ def test_world_state_shows_robot_start_egg_and_basket(task_scene: TaskScene) -> 
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
 
-    world = read_world_state(model, data, {"egg1": "egg", BASKET_ID: "basket"})
+    world = read_world_state(model, data, task_scene.tracked())
     # The test task's robot starts at (1.5, 1.5), facing along +y; the basket stands at (3.3, 0.8).
     assert (world.robot.x, world.robot.y) == pytest.approx((1.5, 1.5))
     assert world.robot.yaw == pytest.approx(math.pi / 2)
     assert world.find("egg1").position == pytest.approx(task_scene.eggs[0].position)
-    assert world.find(BASKET_ID).position[:2] == pytest.approx((3.3, 0.8))
+    assert world.find(task_scene.basket.id).position[:2] == pytest.approx((3.3, 0.8))
 
 
 def test_robot_puts_the_egg_in_the_basket(task_scene: TaskScene) -> None:
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
-    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
     seen_holding = []
 
     def note_holding() -> None:
         if hunt.current == "drive_to_basket":
             seen_holding.append(read_world_state(model, data, {"egg1": "egg"}).robot.holding)
 
-    tracked = {"egg1": "egg", BASKET_ID: "basket"}
+    tracked = task_scene.tracked()
     world = run_controller(model, data, hunt, tracked, max_seconds=200, after_tick=note_holding)
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
     assert hunt.finished
@@ -82,7 +82,7 @@ def test_robot_puts_the_egg_in_the_basket(task_scene: TaskScene) -> None:
 
     # Let the egg come to rest, then check it's in the basket.
     mujoco.mj_step(model, data, nstep=500)
-    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.task.basket)
+    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)
 
 
 def move_egg_once(hunt: StateMachine, data: mujoco.MjData, state: str, position: tuple) -> Callable[[], None]:
@@ -107,22 +107,22 @@ def move_egg_once(hunt: StateMachine, data: mujoco.MjData, state: str, position:
 def test_egg_dropped_on_the_floor_ends_the_hunt(task_scene: TaskScene) -> None:
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
-    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
     drop = move_egg_once(hunt, data, "drive_to_basket", (0.8, 0.8, EGG_RADIUS))
 
-    run_controller(model, data, hunt, {"egg1": "egg", BASKET_ID: "basket"}, max_seconds=200, after_tick=drop)
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=200, after_tick=drop)
     assert hunt.failed and hunt.failed_in == "check_dropped_egg"
 
 
 def test_egg_dropped_back_on_the_table_is_fetched_again(task_scene: TaskScene) -> None:
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
-    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
     drop = move_egg_once(hunt, data, "drive_to_basket", task_scene.eggs[0].position)
 
-    run_controller(model, data, hunt, {"egg1": "egg", BASKET_ID: "basket"}, max_seconds=300, after_tick=drop)
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=drop)
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
 
     # Let the egg come to rest, then check it's in the basket.
     mujoco.mj_step(model, data, nstep=500)
-    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.task.basket)
+    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)

@@ -1,24 +1,26 @@
 """Builds a MuJoCo scene from a layout: the apartment, with nothing in it that belongs to a task.
 
-It takes a layout (walls, doors, windows, furniture) and returns a MuJoCo model
-specification (MjSpec), plus where each piece of furniture ended up.
-A task can then add its own things, like a robot, to the scene.
+It takes a layout (walls, doors, windows, objects) and returns a MuJoCo model
+specification (MjSpec), plus where each object ended up.
+A task can hand in its own objects too, so they're placed together with the layout's;
+it can then add things that aren't prefabs, like a robot.
 Walls with doors and windows are cut into boxes by wall_geometry.
-Each piece of furniture is a prefab, found by its type in a prefab library.
+Each object is a prefab from a prefab catalog, placed where its anchor puts it (see poses.py).
 
 Walls and corner posts are in geom group 1, so viewers can hide them
 (in MuJoCo's viewer, press 1) to look into the rooms.
 """
 
-import math
 from collections import Counter
 from dataclasses import dataclass
 
 import mujoco
 
-from scene_toolkit.layout.layout_file import Furniture, Layout
-from scene_toolkit.prefabs.prefab_library import PrefabLibrary
-from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, load_prefab, place_prefab
+from scene_toolkit.layout.layout_file import Layout
+from scene_toolkit.layout.placed_objects import PlacedObject
+from scene_toolkit.placement.poses import resolve_poses
+from scene_toolkit.prefabs.prefab_info import PrefabCatalog
+from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, place_prefab
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
@@ -29,14 +31,14 @@ WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
 
 @dataclass(frozen=True)
 class BuiltScene:
-    """A scene, ready to have more added and then be compiled, with the furniture placed in it by id."""
+    """A scene, ready to have more added and then be compiled, with the objects placed in it by id."""
 
     spec: mujoco.MjSpec
-    furniture: dict[str, PlacedPrefab]
+    objects: dict[str, PlacedPrefab]
 
 
-def build_scene(layout: Layout, library: PrefabLibrary) -> BuiltScene:
-    """Turn a layout into a MuJoCo scene of the apartment and its furniture."""
+def build_scene(layout: Layout, catalog: PrefabCatalog, extra_objects: list[PlacedObject] | None = None) -> BuiltScene:
+    """Turn a layout into a MuJoCo scene of the apartment and its objects, plus any extra objects, like a task's."""
 
     scene = mujoco.MjSpec()
     scene.modelname = "scene"
@@ -44,9 +46,9 @@ def build_scene(layout: Layout, library: PrefabLibrary) -> BuiltScene:
     add_floor_and_light(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
-    furniture = add_furniture(scene, layout.furniture, library)
+    objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog)
 
-    return BuiltScene(scene, furniture)
+    return BuiltScene(scene, objects)
 
 
 def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
@@ -123,17 +125,17 @@ def add_corner_posts(scene: mujoco.MjSpec, layout: Layout) -> None:
         add_box(scene.worldbody, f"post_{node_id}", post, WALL_COLOR, WALL_GROUP)
 
 
-def add_furniture(
-    scene: mujoco.MjSpec, furniture: list[Furniture], library: PrefabLibrary
+def add_objects(
+    scene: mujoco.MjSpec, layout: Layout, objects: list[PlacedObject], catalog: PrefabCatalog
 ) -> dict[str, PlacedPrefab]:
-    """Place every piece of furniture as a prefab of its type, and return them by id.
+    """Place every object as its prefab, where its anchor puts it, and return them by id."""
 
-    The piece's size is handed to the prefab as its "size" setting.
-    """
+    poses = resolve_poses(layout, objects, catalog)
 
     placed = {}
-    for piece in furniture:
-        prefab = load_prefab(library.find(piece.type), {"size": list(piece.size)})
-        placed[piece.id] = place_prefab(scene, prefab, piece.id, (piece.x, piece.y, 0.0), math.radians(piece.rotation))
+    for item in objects:
+        pose = poses[item.id]
+        prefab = catalog.load(item.prefab, item.params)
+        placed[item.id] = place_prefab(scene, prefab, item.id, (pose.x, pose.y, pose.z), pose.yaw)
 
     return placed

@@ -8,11 +8,11 @@ import math
 
 import mujoco
 
-from egghunt.task.task_file import Basket
+from scene_toolkit.prefabs.prefab_loader import PlacedPrefab
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box
 
-BASKET_ID = "basket"
+BASKET_PREFAB = "basket"  # The prefab a task uses for the basket.
 INNER_SIZE = 0.30  # Meters across the inside, both ways.
 HEIGHT = 0.15  # Meters from the floor to the rim.
 SIDE_THICKNESS = 0.01
@@ -37,12 +37,12 @@ def build_basket() -> mujoco.MjSpec:
     return spec
 
 
-def is_inside_basket(point: tuple[float, float, float], basket: Basket) -> bool:
-    """Tell whether a point lies inside the basket, below its rim."""
+def is_inside_basket(point: tuple[float, float, float], basket: PlacedPrefab) -> bool:
+    """Tell whether a point lies inside a placed basket, below its rim."""
 
     # Turn the point into the basket's own directions.
-    angle = math.radians(basket.rotation)
-    delta_x, delta_y = point[0] - basket.x, point[1] - basket.y
+    angle = basket.yaw
+    delta_x, delta_y = point[0] - basket.position[0], point[1] - basket.position[1]
     local_x = delta_x * math.cos(angle) + delta_y * math.sin(angle)
     local_y = -delta_x * math.sin(angle) + delta_y * math.cos(angle)
 
