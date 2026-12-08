@@ -90,9 +90,21 @@ body {
   color: #aaa;
 }
 
-/* The file menu button sits at the right end of the top view's half. */
-#file-menu {
+/* The file menu button sits at the right end of the top view's half,
+   and its boxes open below it, right-aligned, so they stay over the top view. */
+#file-anchor {
   margin-left: auto;
+}
+
+/* More specific than .menu, whose left edge would win otherwise. */
+#file-anchor > .file-box {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: auto;
+  z-index: 20;
+  width: max-content; /* Without this it would shrink to the button's width. */
+  white-space: nowrap;
 }
 
 #status {

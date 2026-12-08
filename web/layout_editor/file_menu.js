@@ -6,9 +6,8 @@
 
 import { fetchFiles } from "./api.js";
 import { runAction, state } from "./editor_state.js";
-import { closePopup, openPopup, placeOnScreen } from "./popups.js";
+import { closePopup, openPopup } from "./popups.js";
 
-const MENU_GAP = 4; // Pixels between the ☰ button and the box below it, as for the Create menu.
 const UNSAVED_WARNING = "There are unsaved changes. Throw them away?";
 
 // Connect the ☰ button, Ctrl+S and Ctrl+Shift+S, and the warning when leaving the page.
@@ -48,7 +47,7 @@ export function showFileName() {
 
 // Show the file menu below the ☰ button.
 function showFileMenu(afterSwitch) {
-  const box = openPopup("menu popup file-menu");
+  const box = openFileBox("menu");
 
   addEntry(box, "New layout", () => switchFile("new_layout", {}, afterSwitch));
   addEntry(box, "New task for this layout", () => switchFile("new_task", {}, afterSwitch), !state.file.name && state.file.kind === "layout");
@@ -57,13 +56,12 @@ function showFileMenu(afterSwitch) {
   addEntry(box, "Save as…", () => askForName("Save as", "save_as"), false, "Ctrl+Shift+S");
   addEntry(box, "Rename…", () => askForName("Rename", "rename"), !state.file.name);
 
-  placeBelowButton(box);
 }
 
 // Show the layouts and tasks there are, to pick one to load.
 async function showFileList(afterSwitch) {
   const files = await fetchFiles();
-  const box = openPopup("menu popup file-menu");
+  const box = openFileBox("menu");
 
   for (const [kind, heading] of [["layout", "Layouts"], ["task", "Tasks"]]) {
     const title = document.createElement("div");
@@ -77,7 +75,6 @@ async function showFileList(afterSwitch) {
     }
   }
 
-  placeBelowButton(box);
 }
 
 // Ask for a name for Save as or Rename, then send it. Enter sends, Esc cancels.
@@ -86,7 +83,7 @@ function askForName(title, action) {
     return;
   }
 
-  const box = openPopup("properties popup file-name-box");
+  const box = openFileBox("properties file-name-box");
   const heading = document.createElement("h3");
   heading.textContent = `${title} ${state.file.kind}`;
   box.appendChild(heading);
@@ -117,7 +114,6 @@ function askForName(title, action) {
     reportRename(result);
   });
 
-  placeBelowButton(box);
   input.focus();
   input.select();
 }
@@ -165,8 +161,8 @@ function addEntry(box, label, action, disabled = false, shortcut = "") {
   box.appendChild(button);
 }
 
-// Put a box right below the ☰ button, its left edge lined up with the button's, like the Create menu.
-function placeBelowButton(box) {
-  const bounds = document.getElementById("file-menu").getBoundingClientRect();
-  placeOnScreen(box, bounds.left, bounds.bottom + MENU_GAP);
+// Open a box right below the ☰ button, its right edge lined up with the button's,
+// so it stays over the top view. The page's styles place it, like the Create menu.
+function openFileBox(className) {
+  return openPopup(`${className} file-box`, document.getElementById("file-anchor"));
 }

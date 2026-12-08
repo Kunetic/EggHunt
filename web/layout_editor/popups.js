@@ -107,12 +107,12 @@ export function clearInvalid() {
   openBox?.querySelector(".message")?.replaceChildren();
 }
 
-// Replace any open box with a new, empty one.
-export function openPopup(className) {
+// Replace any open box with a new, empty one, added to the page or to another element.
+export function openPopup(className, parent = document.body) {
   closePopup();
   openBox = document.createElement("div");
   openBox.className = className;
-  document.body.appendChild(openBox);
+  parent.appendChild(openBox);
 
   return openBox;
 }
@@ -135,7 +135,7 @@ function makeDraggable(box, handle) {
 }
 
 // Put a box at a screen position, moved inward when it would stick out of the window.
-export function placeOnScreen(box, clientX, clientY) {
+function placeOnScreen(box, clientX, clientY) {
   const { width, height } = box.getBoundingClientRect();
   box.style.left = `${Math.min(clientX, window.innerWidth - width - 8)}px`;
   box.style.top = `${Math.min(clientY, window.innerHeight - height - 8)}px`;
