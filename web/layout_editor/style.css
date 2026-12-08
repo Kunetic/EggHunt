@@ -159,6 +159,21 @@ body {
   padding: 4px 8px;
 }
 
+/* The square save button of a layer with unsaved changes, right up against the row's ▸. */
+.drop-box.menu .layer-row > button.save-layer {
+  align-self: center;
+  justify-content: center;
+  align-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #555;
+}
+
+.drop-box.menu .layer-row > button.save-layer + button.more {
+  padding-left: 4px;
+}
+
 /* A layer's own menu hangs to the right of its row. */
 .menu.side-menu {
   top: -4px;

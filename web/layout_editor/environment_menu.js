@@ -27,7 +27,7 @@ export function connectEnvironmentMenu(onSwitch) {
       if (event.shiftKey) {
         onTask ? askTaskSaveName() : askForName("save_as");
       } else {
-        onTask ? saveShownTask() : save();
+        onTask ? saveShownTask() : saveEnvironment();
       }
     }
   });
@@ -68,7 +68,7 @@ export async function fillEnvironmentMenu(box) {
 
   addMenuHeading(box);
   const onEnvironment = state.layers.active === "environment";
-  addMenuEntry(box, "Save environment", save, { shortcut: onEnvironment ? "Ctrl+S" : undefined });
+  addMenuEntry(box, "Save environment", saveEnvironment, { shortcut: onEnvironment ? "Ctrl+S" : undefined });
   addMenuEntry(box, "Save environment as…", () => askForName("save_as"), {
     shortcut: onEnvironment ? "Ctrl+Shift+S" : undefined,
     title: "Copy the environment, with all its tasks, to a new folder",
@@ -121,7 +121,7 @@ async function newEnvironment(name) {
 }
 
 // Save the environment; one that was never saved asks for a name first.
-async function save() {
+export async function saveEnvironment() {
   if (!state.file.name) {
     askForName("save_as");
     return;

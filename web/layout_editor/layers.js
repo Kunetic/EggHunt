@@ -3,17 +3,23 @@
 // and, on top of it, a task (the robot's start and the task's objects). One task is shown at a time.
 // Only the active layer can be edited; the other one is drawn faded, and locked.
 //
-//   ✓ Task: test_task ●        ▸     clicking the row edits the task; ▸ opens the task menu
-//     Environment: test_room ● ▸     clicking the row edits the environment; ▸ opens the environment menu
+//   ✓ Task: test_task ●      [💾] ▸     clicking the row edits the task; ▸ opens the task menu
+//     Environment: test_room ● [💾] ▸   clicking the row edits the environment; ▸ opens the environment menu
 //
-// A blue dot marks a layer with unsaved changes; each layer is saved on its own (saving.js).
+// A blue dot marks a layer with unsaved changes, and a save button (a disk) saves just that layer; each layer is saved on its own (saving.js).
 // The task menu picks which task is shown, makes, renames, deletes and saves tasks, and runs the shown one
 // (task_run.js). Making, renaming and deleting change the task files at once, so undo doesn't take them back.
 // The environment menu opens, makes, renames and saves environments (environment_menu.js).
 // L switches between the two layers.
 
 import { runAction, state } from "./editor_state.js";
-import { askTaskSaveName, environmentName, fillEnvironmentMenu, saveShownTask } from "./environment_menu.js";
+import {
+  askTaskSaveName,
+  environmentName,
+  fillEnvironmentMenu,
+  saveEnvironment,
+  saveShownTask,
+} from "./environment_menu.js";
 import { isUnsaved, unsavedDot } from "./saving.js";
 import { runTask, stopRun } from "./task_run.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
@@ -58,13 +64,15 @@ function showLayerMenu(taskMenuOpen = false) {
   const box = openDropBox(anchor(), "left", "menu layer-menu");
 
   // Without a task there's nothing to edit, so clicking the task layer opens the task menu instead.
+  const taskUnsaved = Boolean(layers.task && isUnsaved(layers.task));
   const taskRow = layerRow(box, {
-    label: `Task: ${layers.task ?? "none"}${unsavedDot(layers.task && isUnsaved(layers.task))}`,
+    label: `Task: ${layers.task ?? "none"}${unsavedDot(taskUnsaved)}`,
     checked: layers.active === "task",
     title: layers.task ? "Edit the task's robot start and objects (L)" : "Pick a task to edit, or make one",
     action: (toggleMenu) => (layers.task ? useLayer("task") : toggleMenu()),
     menuTitle: "Pick, make, rename, delete, save or run tasks",
     fillMenu: fillTaskMenu,
+    save: taskUnsaved ? { action: saveShownTask, title: `Save task ${layers.task}` } : null,
   });
 
   layerRow(box, {
@@ -74,6 +82,7 @@ function showLayerMenu(taskMenuOpen = false) {
     action: () => useLayer("environment"),
     menuTitle: "Open, make, rename or save environments",
     fillMenu: fillEnvironmentMenu,
+    save: isUnsaved() ? { action: saveEnvironment, title: "Save the environment" } : null,
   });
 
   if (taskMenuOpen) {
@@ -84,7 +93,8 @@ function showLayerMenu(taskMenuOpen = false) {
 // Add a layer's row to the menu: its entry, checked when it's the active layer, and a ▸ button that
 // opens the layer's own menu to the right, filled by fillMenu the first time. Only one of those is open at a time.
 // Clicking the entry runs action, which gets the function that opens or closes the layer's menu.
-function layerRow(box, { label, checked, title, action, menuTitle, fillMenu }) {
+// With save ({action, title}), a save button sits just left of the ▸, for a layer with unsaved changes.
+function layerRow(box, { label, checked, title, action, menuTitle, fillMenu, save = null }) {
   const row = document.createElement("div");
   row.className = "layer-row";
 
@@ -112,11 +122,32 @@ function layerRow(box, { label, checked, title, action, menuTitle, fillMenu }) {
   more.title = menuTitle;
   more.addEventListener("click", toggleMenu);
 
-  row.append(entry, more, menu);
+  row.append(entry);
+  if (save) {
+    row.append(saveButton(save));
+  }
+  row.append(more, menu);
   box.appendChild(row);
 
   return { toggleMenu };
 }
+
+// A square button with a floppy-disk icon that saves one layer.
+function saveButton({ action, title }) {
+  const button = document.createElement("button");
+  button.className = "save-layer";
+  button.title = title;
+  button.innerHTML = SAVE_ICON;
+  button.addEventListener("click", action);
+
+  return button;
+}
+
+const SAVE_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+  <path d="M2 1.5h9.5l3 3v10H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+  <rect x="4.5" y="1.5" width="6" height="4" fill="none" stroke="currentColor" stroke-width="1.3"/>
+  <rect x="4" y="9" width="8" height="5.5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+</svg>`;
 
 // Fill the task menu: the tasks to show (• for unsaved ones), then making, renaming, deleting, saving and running.
 // Picking a task shows it and edits it; picking No task edits the environment.
