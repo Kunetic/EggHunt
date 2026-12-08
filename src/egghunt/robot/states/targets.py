@@ -182,7 +182,7 @@ def reach_from_grasp(point: PointFn, past: float = 0.0) -> NumberFn:
         grasp_x, grasp_y, _ = world.robot.grasp_point
         sideways = (x - grasp_x) * memory.approach[0] + (y - grasp_y) * memory.approach[1]
 
-        return min(max(memory.targets["arm"] + sideways + past, 0.0), ARM_MAX)
+        return min(max(world.robot.arm + sideways + past, 0.0), ARM_MAX)
 
     return extension
 

@@ -288,19 +288,20 @@ def fetching_from_drawer() -> Flow:
             MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)),
             {"done": "raise_over_drawer"},
         ),
-        # Raise the hand so that, pointing down, it's above the drawer, and point it down.
+        # Raise the hand so that, pointing down, it's above the drawer, and straighten it. Then, all at once, point it
+        # down, roll to line up with the egg and reach out to where the hand comes down into the drawer. Pointing
+        # down, the hand comes in closer, so the reach follows it as it turns.
         "raise_over_drawer": (down(highest(above_drawer, fixed(FOLD_HEIGHT))), {"done": "straighten_over_drawer"}),
-        "straighten_over_drawer": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "point_down_over_drawer"}),
-        "point_down_over_drawer": (
-            SetPose({**WRIST_DOWN, **DRAWER_GRIP_OPEN}, WRIST_SECONDS),
-            {"done": "line_up_with_drawer_egg"},
-        ),
-        # Come down into the drawer in front of the egg, clear of the drawer above, slide in around it and grip it.
-        "line_up_with_drawer_egg": (LineUp(egg_position, from_grasp=True), {"done": "reach_over_drawer"}),
+        "straighten_over_drawer": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "reach_over_drawer"}),
         "reach_over_drawer": (
-            MoveArm(shorter(reach_from_grasp(egg_position), descent)),
+            Together(
+                SetPose({**WRIST_DOWN, **DRAWER_GRIP_OPEN}, WRIST_SECONDS),
+                LineUp(egg_position, from_grasp=True),
+                MoveArm(shorter(reach_from_grasp(egg_position), descent), follow=True),
+            ),
             {"done": "lower_into_drawer"},
         ),
+        # Come down into the drawer in front of the egg, clear of the drawer above, slide in around it and grip it.
         "lower_into_drawer": (
             down(height_above(egg_position, -DRAWER_GRIP_BELOW)),
             {"done": "reach_around_drawer_egg"},
