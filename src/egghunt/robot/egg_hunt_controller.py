@@ -65,6 +65,7 @@ from egghunt.robot.stretch_geometry import (
     GRASP_ABOVE_LIFT,
     GRIPPER_AJAR,
     GRIPPER_CLOSED_POSE,
+    GRIPPER_HALF_OPEN,
     GRIPPER_OPENED,
     LIFT_MIN_FOR_STOWING,
     TURNED_FORWARD_REACH,
@@ -128,7 +129,6 @@ DRAWER_PUSH_SPEED = 0.05  # Meters per second the arm pushes a drawer shut at.
 # Meters above the robot basket's floor the bottom of the egg comes down to before it's let go: dropped from
 # higher up, the egg would bounce.
 PLACING_GAP = 0.01
-LIFT_OFF_EGG = 0.03  # Meters the hand rises after letting go, before it opens all the way, so it opens clear of eggs.
 retracted = fixed(0.0)
 drawer_stance = beside(shut_grip_spot, DRAWER_GRIP_EXTENSION, TURNED_SIDE_REACH, TURNED_FORWARD_REACH)
 
@@ -151,9 +151,9 @@ def hunt_flow() -> Flow:
         **opening_door("door_to_egg", back_to="drive_to_egg"),
         "face_egg": (FaceSide(), {"done": "line_up_with_egg"}),
         "line_up_with_egg": (LineUp(egg_position), {"done": "raise_above_egg"}),
-        # Unfold the gripper above the egg, reach over it, lower around it and grip.
+        # Unfold the gripper above the egg, opening it all the way, reach over it, lower around it and grip.
         "raise_above_egg": (MoveLift(height_above(egg_position, CLEARANCE)), {"done": "unstow_above_egg"}),
-        "unstow_above_egg": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "reach_over_egg"}),
+        "unstow_above_egg": (SetPose({**WRIST_STRAIGHT, **GRIPPER_OPENED}, WRIST_SECONDS), {"done": "reach_over_egg"}),
         "reach_over_egg": (MoveArm(reach_to(egg_position, GRIP_DEPTH)), {"done": "lower_to_egg"}),
         "lower_to_egg": (MoveLift(height_above(egg_position, 0.0)), {"done": "grip_egg"}),
         "grip_egg": (SetPose(GRIPPER_CLOSED_POSE, GRIP_SECONDS), {"done": "check_grip"}),
@@ -216,11 +216,12 @@ def putting_egg_in_robot_basket(then: str, prefix: str = "") -> Flow:
                 ),
             }
         ),
-        # Let go with the fingers a little open, rise clear of the eggs, and only then open them all the way.
-        step("let_go_in_robot_basket"): (SetPose(GRIPPER_AJAR, GRIP_SECONDS), {"done": step("lift_off_egg")}),
-        step("lift_off_egg"): (MoveLift(raised_by(LIFT_OFF_EGG)), {"done": step("open_over_robot_basket")}),
+        # Let go with the fingers a little open, then open them halfway, so an egg wedged between them on top of the
+        # others stays behind when the hand rises. Opened all the way, they'd swing out against the basket's walls.
+        # They open all the way above the next egg (see unstow_above_egg).
+        step("let_go_in_robot_basket"): (SetPose(GRIPPER_AJAR, GRIP_SECONDS), {"done": step("open_over_robot_basket")}),
         step("open_over_robot_basket"): (
-            SetPose(GRIPPER_OPENED, GRIP_SECONDS),
+            SetPose(GRIPPER_HALF_OPEN, GRIP_SECONDS),
             {"done": step("rise_from_robot_basket")},
         ),
         step("rise_from_robot_basket"): (MoveLift(fixed(DRIVING_HEIGHT)), {"done": step("pull_in_from_robot_basket")}),

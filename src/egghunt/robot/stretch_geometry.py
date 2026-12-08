@@ -62,6 +62,9 @@ GRIPPER_OPENED = {"gripper": GRIPPER_OPEN}
 # Open just wide enough to let go of an egg: the pads about 7 cm apart. Opened all the way at once, the springy pads
 # fling the egg they let go of, and they swing out about 12 cm to either side.
 GRIPPER_AJAR = {"gripper": 0.01}
+# Open about halfway, the fingertips about 14 cm apart: wide enough to let go of an egg wedged between them on top of
+# other eggs, and still inside the robot's basket.
+GRIPPER_HALF_OPEN = {"gripper": 0.02}
 GRIPPER_CLOSED_POSE = {"gripper": GRIPPER_CLOSED}
 # Where the joints stand when the robot is placed; the hunt glides them from there.
 STARTING_TARGETS = {"lift": 0.0, "arm": 0.0, **WRIST_STRAIGHT, **GRIPPER_OPENED}
