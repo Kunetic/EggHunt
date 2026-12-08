@@ -85,25 +85,19 @@ body {
   width: 170px;
 }
 
-/* Toolbar labels stay on one line; when the toolbar gets crowded, the environment's name shrinks instead. */
+/* Toolbar labels stay on one line. */
 .toolbar-half > *,
 .toolbar-half button {
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-#file-name {
-  flex-shrink: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-left: 10px;
-  color: #aaa;
-}
-
+/* A dot after undo and redo when there are unsaved changes. */
 #unsaved-mark {
-  margin-left: -2px;
-  color: #aaa;
+  margin-left: 6px;
+  color: #ccc;
+  font-size: 22px;
+  line-height: 1;
 }
 
 

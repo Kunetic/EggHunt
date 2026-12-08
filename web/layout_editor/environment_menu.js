@@ -32,14 +32,14 @@ export function connectEnvironmentMenu(onSwitch) {
   });
 }
 
-// Show the environment's name in the toolbar, with a dot when there are unsaved changes.
+// Show a dot in the toolbar when there are unsaved changes, and the environment's name in the page's title.
+// The layer menu shows the name too.
 export function showFileName() {
-  const label = document.getElementById("file-name");
   const name = environmentName();
+  const mark = document.getElementById("unsaved-mark");
 
-  label.textContent = name;
-  label.title = name;
-  document.getElementById("unsaved-mark").hidden = !state.file.unsaved;
+  mark.hidden = !state.file.unsaved;
+  mark.title = `Unsaved changes in ${name}`;
   document.title = `${state.file.unsaved ? "• " : ""}${name} - layout editor`;
 }
 
