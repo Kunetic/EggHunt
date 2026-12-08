@@ -139,12 +139,17 @@ def test_robot_opens_the_door_on_its_way() -> None:
     data = mujoco.MjData(model)
     hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
     states = set()
+    tilts = []
 
-    run_controller(
-        model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=lambda: states.add(hunt.current)
-    )
+    def note() -> None:
+        states.add(hunt.current)
+        # How far the base leans from upright: pressing the lever must not pry the robot over.
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
 
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
     assert {"door_to_egg_press_lever", "door_to_egg_push_door"} <= states
+    assert max(tilts) < 5
     assert math.degrees(data.joint("door1/hinge").qpos[0]) > 60
     assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)

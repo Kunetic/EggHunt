@@ -61,6 +61,8 @@ LEVER_CLEARANCE = 0.06  # Meters the hand stays above a door's lever while reach
 # Meters below the lever's resting height the hand aims for while pressing it. The lift pushes harder the further
 # it's held above its target, so this lies well below where the latch lets go, about 6 cm down.
 LEVER_PRESS = 0.2
+# Meters per second the arm pushes a door open at: slowly, since the push leans the robot back on its wheels.
+DOOR_PUSH_SPEED = 0.05
 LEVER_PAST = 0.03  # Meters past the lever's middle to reach, so the fingertips come down on it, not in front of it.
 retracted = fixed(0.0)
 above_rim = height_above(basket_position, BASKET_HEIGHT + DROP_HEIGHT)
@@ -147,7 +149,7 @@ def opening_door(name: str, back_to: str, empty_handed: bool) -> Flow:
             PressLever(height_above(lever_position, -LEVER_PRESS)),
             {"unlatched": step("push_door"), "missed": FAILED},
         ),
-        step("push_door"): (MoveArm(fixed(ARM_MAX)), {"done": step("check_door")}),
+        step("push_door"): (MoveArm(fixed(ARM_MAX), DOOR_PUSH_SPEED), {"done": step("check_door")}),
         step("check_door"): (CheckDoor(), {"open": step("lift_off_lever"), "stuck": FAILED}),
         # Back up to the height it reached over the lever at, so pulling the arm in doesn't catch the lever.
         step("lift_off_lever"): (

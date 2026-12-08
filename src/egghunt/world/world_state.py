@@ -48,7 +48,8 @@ class DoorState:
     opens_to: tuple[float, float]  # Level unit direction the leaf swings to.
     angle: float  # Radians the leaf is open; 0 when shut.
     latched: bool
-    levers: tuple[tuple[float, float, float], ...]  # A spot near the end of the lever on each face, to press down.
+    # A spot near the end of the lever on each face, to press down, where it is with the lever at rest.
+    levers: tuple[tuple[float, float, float], ...]
 
     @property
     def middle(self) -> tuple[float, float]:

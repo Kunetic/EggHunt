@@ -16,7 +16,7 @@ from scene_toolkit.scene.door_latches import DoorLatch, find_door_latches, is_la
 
 # Meters from the middle of a lever toward its end, where the robot presses it: far enough out to turn it easily,
 # with room for the fingertips before the end, so they don't slide off.
-LEVER_PRESS_SHIFT = 0.02
+LEVER_PRESS_SHIFT = 0.035
 
 
 def read_world_state(
@@ -62,16 +62,21 @@ def read_door(model: mujoco.MjModel, data: mujoco.MjData, latch: DoorLatch) -> D
         opens_to=(float(opens_to[0]), float(opens_to[1])),
         angle=float(data.qpos[latch.hinge]),
         latched=is_latched(data, latch),
-        levers=tuple(read_lever(data, latch.name, face) for face in (0, 1)),
+        levers=tuple(read_lever(model, data, latch.name, face) for face in (0, 1)),
     )
 
 
-def read_lever(data: mujoco.MjData, door: str, face: int) -> tuple[float, float, float]:
-    """Return the spot to press on one face's lever: a little past its middle, toward its end."""
+def read_lever(model: mujoco.MjModel, data: mujoco.MjData, door: str, face: int) -> tuple[float, float, float]:
+    """Return the spot to press on one face's lever, a little past its middle toward its end, with the lever at rest.
 
-    middle = data.geom(f"{door}/lever_{face}").xpos
-    toward_end = -data.body(f"{door}/lever").xmat.reshape(3, 3)[:, 0]  # The lever points along its -x.
-    spot = middle + toward_end * LEVER_PRESS_SHIFT
+    The lever turns down while it's pressed; the spot stays where the lever rests, so heights worked out
+    from it, like the hand's height for clearing the lever, don't sink while the lever is held down.
+    """
+
+    # At rest the lever lies along the leaf, pointing along the leaf's -x from its spindle.
+    spindle = data.body(f"{door}/lever").xpos
+    leaf_turn = data.body(f"{door}/leaf").xmat.reshape(3, 3)
+    spot = spindle + leaf_turn @ (model.geom(f"{door}/lever_{face}").pos - [LEVER_PRESS_SHIFT, 0.0, 0.0])
 
     return float(spot[0]), float(spot[1]), float(spot[2])
 
