@@ -43,12 +43,18 @@ class Wall:
     height: float
 
 
+LEAVES = ("none", "start", "end")  # A door without a leaf, or one hinged at the side nearer the wall's start or end.
+SWINGS = ("left", "right")  # The side of the wall a door's leaf opens to.
+DOOR_STARTS = ("latched", "ajar", "open")  # How a door's leaf is when a scene starts.
+
+
 @dataclass(frozen=True)
 class Opening:
     """A door or window cut out of a wall.
 
     Offset is the distance from the wall's start node to the near edge of the opening.
     Sill is the height of the bottom of the opening above the floor.
+    A door can have a leaf (see LEAVES, SWINGS and DOOR_STARTS); a window never has one.
     """
 
     id: str
@@ -58,6 +64,9 @@ class Opening:
     width: float
     height: float
     sill: float
+    leaf: str = "none"
+    swing: str = "left"
+    start: str = "latched"
 
 
 @dataclass(frozen=True)
@@ -205,6 +214,7 @@ def check_openings(layout: Layout) -> None:
             raise ValueError(f"The {opening.type} can't start below the floor")
         if opening.sill + opening.height > wall.height:
             raise ValueError(f"The {opening.type} is too tall for its wall")
+        check_leaf(opening)
 
     # Openings in the same wall must not overlap along the wall.
     for wall in layout.walls:
@@ -212,6 +222,19 @@ def check_openings(layout: Layout) -> None:
         for first, second in zip(openings, openings[1:]):
             if first.offset + first.width > second.offset:
                 raise ValueError(describe_overlap(first.type, second.type))
+
+
+def check_leaf(opening: Opening) -> None:
+    """Refuse leaf settings that aren't known, and a leaf in a window."""
+
+    if opening.leaf not in LEAVES:
+        raise ValueError(f"A door's leaf must be one of {', '.join(LEAVES)}")
+    if opening.swing not in SWINGS:
+        raise ValueError(f"A door's leaf opens to the left or right side, not {opening.swing}")
+    if opening.start not in DOOR_STARTS:
+        raise ValueError(f"A door starts {', '.join(DOOR_STARTS[:-1])} or {DOOR_STARTS[-1]}, not {opening.start}")
+    if opening.type == "window" and opening.leaf != "none":
+        raise ValueError("A window can't have a leaf")
 
 
 def check_anchors(objects: list[PlacedObject] | list[Volume], layout: Layout, object_ids: set[str]) -> None:

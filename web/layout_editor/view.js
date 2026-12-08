@@ -247,12 +247,41 @@ export class PlanView {
       "data-id": opening.id,
     });
 
+    if (opening.leaf && opening.leaf !== "none") {
+      this.drawLeaf(opening, start, [directionX, directionY], wall.thickness);
+    }
+
     // A selected opening gets a handle at each end for changing its width.
     if (opening.id === selection) {
       const cursor = Math.abs(directionX) >= Math.abs(directionY) ? "ew-resize" : "ns-resize";
       this.drawOpeningHandle(opening.id, "near", x1, y1, wallPixels, cursor);
       this.drawOpeningHandle(opening.id, "far", x2, y2, wallPixels, cursor);
     }
+  }
+
+  // Draw a door's leaf the way floor plans do: standing open at a right angle from its hinge,
+  // with a quarter circle showing the path of its free edge. Only a picture; it can't be clicked.
+  drawLeaf(opening, start, [directionX, directionY], thickness) {
+    const side = opening.swing === "left" ? 1 : -1;
+    const [normalX, normalY] = [-directionY * side, directionX * side]; // Toward the side it opens to.
+    const hingeAlong = opening.leaf === "start" ? opening.offset : opening.offset + opening.width;
+    const freeAlong = opening.leaf === "start" ? opening.offset + opening.width : opening.offset;
+    const face = thickness / 2;
+    const at = (along, out) => [start.x + directionX * along + normalX * out, start.y + directionY * along + normalY * out];
+
+    const [hingeX, hingeY] = at(hingeAlong, face);
+    const [openX, openY] = at(hingeAlong, face + opening.width);
+    const leaf = [this.toScreen(hingeX, hingeY), this.toScreen(openX, openY)];
+    this.addElement("polyline", { points: leaf.map((point) => point.join(",")).join(" "), class: "door-leaf" });
+
+    // The arc from the open leaf's end round to where the free edge rests when shut.
+    const arc = [];
+    for (let step = 0; step <= 16; step += 1) {
+      const turn = (step / 16) * (Math.PI / 2);
+      const along = hingeAlong + (freeAlong - hingeAlong) * Math.sin(turn);
+      arc.push(this.toScreen(...at(along, face + opening.width * Math.cos(turn))));
+    }
+    this.addElement("polyline", { points: arc.map((point) => point.join(",")).join(" "), class: "door-swing" });
   }
 
   // Draw one end handle of a selected door or window.

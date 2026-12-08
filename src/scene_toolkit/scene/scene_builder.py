@@ -4,7 +4,7 @@ It takes a layout (walls, doors, windows, objects) and returns a MuJoCo model
 specification (MjSpec), plus where each object ended up.
 A task can hand in its own objects too, so they're placed together with the layout's;
 it can then add things that aren't prefabs, like a robot.
-Walls with doors and windows are cut into boxes by wall_geometry.
+Walls with doors and windows are cut into boxes by wall_geometry; doors get frames and leaves from doors.py.
 Each object is a prefab from a prefab catalog, placed where its anchor puts it (see poses.py).
 
 Walls and corner posts are in geom group 1, so viewers can hide them
@@ -21,6 +21,7 @@ from scene_toolkit.layout.placed_objects import PlacedObject
 from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, place_prefab
+from scene_toolkit.scene.doors import add_doors
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
@@ -46,6 +47,7 @@ def build_scene(layout: Layout, catalog: PrefabCatalog, extra_objects: list[Plac
     add_floor_and_light(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
+    add_doors(scene, layout)
     objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog)
 
     return BuiltScene(scene, objects)

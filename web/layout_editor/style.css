@@ -446,6 +446,23 @@ main {
   cursor: pointer;
 }
 
+/* A door's leaf and the path its free edge swings along, as on floor plans. */
+.door-leaf,
+.door-swing {
+  fill: none;
+  stroke: #8a7a66;
+  pointer-events: none;
+}
+
+.door-leaf {
+  stroke-width: 3;
+}
+
+.door-swing {
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
 .opening.selected {
   stroke: #2f6fde;
   cursor: move;

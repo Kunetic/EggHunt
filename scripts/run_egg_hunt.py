@@ -27,6 +27,7 @@ from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
 from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
+from scene_toolkit.scene.door_latches import find_door_latches, update_latches
 from scene_toolkit.spawning.filling import describe_left_out
 
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.
@@ -140,9 +141,11 @@ def keep_running(
     """Keep simulating with the last actuator targets until the viewer is closed."""
 
     steps_per_tick = max(1, round(1 / (CONTROL_RATE * model.opt.timestep)))
+    latches = find_door_latches(model)
 
     while viewer.is_running():
         mujoco.mj_step(model, data, nstep=steps_per_tick)
+        update_latches(data, latches)
         redraw_and_wait()
 
 

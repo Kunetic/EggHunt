@@ -3,7 +3,7 @@
 Every control tick it reads the world state, asks the controller for actuator
 targets and hands them to the robot's actuators. The physics runs several small
 steps between ticks, like a real robot's control loop running slower than the world.
-The floor map is built once, at the start.
+The floor map is built once, at the start. Door latches are updated after every tick.
 """
 
 from collections.abc import Callable
@@ -16,6 +16,7 @@ from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.world.floor_map import build_floor_map
 from egghunt.world.sim_reader import read_world_state
 from egghunt.world.world_state import WorldState
+from scene_toolkit.scene.door_latches import find_door_latches, update_latches
 
 CONTROL_RATE = 50  # Control ticks per second.
 MAP_MARGIN = 0.05  # Meters of extra room kept between the robot and obstacles.
@@ -47,10 +48,12 @@ def run_controller(
     mujoco.mj_forward(model, data)
     floor_map = build_floor_map(model, data, STOWED_RADIUS + MAP_MARGIN)
     world = read_world_state(model, data, tracked, floor_map)
+    latches = find_door_latches(model)
 
     while not controller.finished and data.time < max_seconds:
         apply_targets(data, controller.update(world))
         mujoco.mj_step(model, data, nstep=steps_per_tick)
+        update_latches(data, latches)
         world = read_world_state(model, data, tracked, floor_map)
 
         if after_tick:

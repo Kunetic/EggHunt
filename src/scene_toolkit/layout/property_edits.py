@@ -1,4 +1,4 @@
-"""Changes the properties of one wall, node, door or window in a layout, such as a window's height.
+"""Changes the properties of one wall, node, door or window in a layout, such as a window's height or a door's leaf.
 
 The editor's properties box sends only the fields that were changed.
 Each kind of item has its own set of fields that may be changed.
@@ -12,8 +12,11 @@ from scene_toolkit.layout.layout_file import Layout
 EDITABLE_FIELDS = {
     "node": {"x", "y"},
     "wall": {"thickness", "height"},
-    "opening": {"offset", "width", "height", "sill"},
+    "opening": {"offset", "width", "height", "sill", "leaf", "swing", "start"},
 }
+
+# Fields that hold one of a few words instead of a number; the layout check refuses unknown words.
+CHOICE_FIELDS = {"leaf", "swing", "start"}
 
 # Fields that must be larger than zero.
 SIZE_FIELDS = {"thickness", "height", "width", "depth"}
@@ -30,7 +33,8 @@ def set_properties(layout: Layout, item_id: str, values: dict[str, float]) -> La
     """
 
     kind = find_kind(layout, item_id)
-    numbers = read_numbers(kind, values)
+    choices = {name: str(value) for name, value in values.items() if name in CHOICE_FIELDS and kind == "opening"}
+    numbers = read_numbers(kind, {name: value for name, value in values.items() if name not in choices})
 
     if kind == "node":
         return replace(layout, nodes={**layout.nodes, item_id: replace(layout.nodes[item_id], **numbers)})
@@ -39,7 +43,9 @@ def set_properties(layout: Layout, item_id: str, values: dict[str, float]) -> La
         walls = [replace(wall, **numbers) if wall.id == item_id else wall for wall in layout.walls]
         return replace(layout, walls=walls)
 
-    openings = [replace(opening, **numbers) if opening.id == item_id else opening for opening in layout.openings]
+    openings = [
+        replace(opening, **numbers, **choices) if opening.id == item_id else opening for opening in layout.openings
+    ]
     return replace(layout, openings=openings)
 
 

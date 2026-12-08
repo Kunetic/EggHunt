@@ -57,7 +57,10 @@ export function propertyFields(layout, id) {
       field("width", "Width", opening.width, "m"),
       field("height", "Height", opening.height, "m"),
     ];
-    return opening.type === "window" ? [...fields, field("sill", "Sill height", opening.sill, "m")] : fields;
+    if (opening.type === "window") {
+      return [...fields, field("sill", "Sill height", opening.sill, "m")];
+    }
+    return [...fields, ...leafFields(opening)];
   }
 
   if (kind === "object") {
@@ -122,6 +125,38 @@ function formatChances(chances) {
 // A wall anchor's height is how high the volume's bottom is; it's sent as "bottom", apart from the volume's height.
 function asBottom(item) {
   return item.name === "height" ? field("bottom", "Bottom", item.value, "m") : item;
+}
+
+// A door's leaf: none, or hinged at the jamb nearer the wall's start or end. It opens to the left or right
+// side of the wall, seen from the wall's start;
+// the top view draws the leaf and its swing, so trying one shows which is which.
+const LEAF_CHOICES = [
+  ["none", "None"],
+  ["start", "Wall start side"],
+  ["end", "Wall end side"],
+];
+const SWING_CHOICES = [
+  ["left", "Left side"],
+  ["right", "Right side"],
+];
+const START_CHOICES = [
+  ["latched", "Latched"],
+  ["ajar", "Ajar"],
+  ["open", "Open"],
+];
+
+// Return a door's leaf fields; the swing and how it starts only matter once it has a leaf.
+function leafFields(opening) {
+  const leaf = { ...field("leaf", "Leaf hinge", opening.leaf, ""), choices: LEAF_CHOICES };
+  if (opening.leaf === "none") {
+    return [leaf];
+  }
+
+  return [
+    leaf,
+    { ...field("swing", "Opens to", opening.swing, ""), choices: SWING_CHOICES },
+    { ...field("start", "Starts", opening.start, ""), choices: START_CHOICES },
+  ];
 }
 
 const YES_NO = [
