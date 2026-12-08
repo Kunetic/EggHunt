@@ -12,11 +12,11 @@ from scene_toolkit.layout.layout_file import Layout
 EDITABLE_FIELDS = {
     "node": {"x", "y"},
     "wall": {"thickness", "height"},
-    "opening": {"offset", "width", "height", "sill", "leaf", "swing", "start"},
+    "opening": {"offset", "width", "height", "sill", "leaf", "swing", "initial_state"},
 }
 
 # Fields that hold one of a few words instead of a number; the layout check refuses unknown words.
-CHOICE_FIELDS = {"leaf", "swing", "start"}
+CHOICE_FIELDS = {"leaf", "swing", "initial_state"}
 
 # Fields that must be larger than zero.
 SIZE_FIELDS = {"thickness", "height", "width", "depth"}

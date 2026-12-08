@@ -127,35 +127,35 @@ function asBottom(item) {
   return item.name === "height" ? field("bottom", "Bottom", item.value, "m") : item;
 }
 
-// A door's leaf: none, or hinged at the jamb nearer the wall's start or end. It opens to the left or right
-// side of the wall, seen from the wall's start;
-// the top view draws the leaf and its swing, so trying one shows which is which.
-const LEAF_CHOICES = [
+// A door's type: no leaf, or a left- or right-handed one. Facing the door from the side it opens toward,
+// a left-handed door has its hinges on the left. It opens to the left or right side of the wall, seen from
+// the wall's start; the top view draws the leaf and its swing, so trying one shows which is which.
+const DOOR_TYPES = [
   ["none", "None"],
-  ["start", "Wall start side"],
-  ["end", "Wall end side"],
+  ["left_handed", "Left-handed"],
+  ["right_handed", "Right-handed"],
 ];
 const SWING_CHOICES = [
-  ["left", "Left side"],
-  ["right", "Right side"],
+  ["left", "Left side of wall"],
+  ["right", "Right side of wall"],
 ];
-const START_CHOICES = [
-  ["latched", "Latched"],
+const DOOR_STATES = [
+  ["closed", "Closed"],
   ["ajar", "Ajar"],
   ["open", "Open"],
 ];
 
-// Return a door's leaf fields; the swing and how it starts only matter once it has a leaf.
+// Return a door's leaf fields; which way it opens and its initial state only matter once it has a leaf.
 function leafFields(opening) {
-  const leaf = { ...field("leaf", "Leaf hinge", opening.leaf, ""), choices: LEAF_CHOICES };
+  const type = { ...field("leaf", "Door type", opening.leaf, ""), choices: DOOR_TYPES };
   if (opening.leaf === "none") {
-    return [leaf];
+    return [type];
   }
 
   return [
-    leaf,
+    type,
     { ...field("swing", "Opens to", opening.swing, ""), choices: SWING_CHOICES },
-    { ...field("start", "Starts", opening.start, ""), choices: START_CHOICES },
+    { ...field("initial_state", "Initial state", opening.initial_state, ""), choices: DOOR_STATES },
   ];
 }
 

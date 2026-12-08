@@ -14,7 +14,7 @@ from scene_toolkit.layout.wall_edits import delete_node, delete_wall, find_wall
 
 # Sizes of new doors and windows, in meters.
 OPENING_DEFAULTS = {
-    "door": {"width": 0.9, "height": 2.1, "sill": 0.0, "leaf": "start"},  # New doors come with a leaf.
+    "door": {"width": 0.9, "height": 2.1, "sill": 0.0, "leaf": "left_handed"},  # New doors come with a leaf.
     "window": {"width": 1.2, "height": 1.0, "sill": 0.9},
 }
 MIN_OPENING_WIDTH = 0.3

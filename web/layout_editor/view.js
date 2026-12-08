@@ -264,8 +264,10 @@ export class PlanView {
   drawLeaf(opening, start, [directionX, directionY], thickness) {
     const side = opening.swing === "left" ? 1 : -1;
     const [normalX, normalY] = [-directionY * side, directionX * side]; // Toward the side it opens to.
-    const hingeAlong = opening.leaf === "start" ? opening.offset : opening.offset + opening.width;
-    const freeAlong = opening.leaf === "start" ? opening.offset + opening.width : opening.offset;
+    // Facing the door from the side it opens to, a left-handed door has its hinges on the left (layout_file.py).
+    const hingedAtStart = (opening.leaf === "left_handed") === (opening.swing === "right");
+    const hingeAlong = hingedAtStart ? opening.offset : opening.offset + opening.width;
+    const freeAlong = hingedAtStart ? opening.offset + opening.width : opening.offset;
     const face = thickness / 2;
     const at = (along, out) => [start.x + directionX * along + normalX * out, start.y + directionY * along + normalY * out];
 

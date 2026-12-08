@@ -83,7 +83,7 @@ def test_every_door_gets_a_frame_and_windows_none(layout: Layout) -> None:
 
 
 def test_latched_door_opens_only_with_the_lever_pressed(layout: Layout) -> None:
-    model, data = build(with_leaf(layout, leaf="start", swing="left"))
+    model, data = build(with_leaf(layout, leaf="left_handed", swing="left"))
     latch = find_door_latches(model)[0]
 
     simulate(model, data, 1.0, push=PUSH)
@@ -99,42 +99,47 @@ def test_latched_door_opens_only_with_the_lever_pressed(layout: Layout) -> None:
     assert is_latched(data, latch)
 
 
-@pytest.mark.parametrize("leaf", ["start", "end"])
+@pytest.mark.parametrize("leaf", ["left_handed", "right_handed"])
 @pytest.mark.parametrize("swing", ["left", "right"])
-def test_open_leaf_stands_out_to_its_side_from_its_hinge(layout: Layout, leaf: str, swing: str) -> None:
-    model, data = build(with_leaf(layout, leaf=leaf, swing=swing, start="open"))
+def test_open_door_stands_out_toward_you_with_its_hinges_on_its_hand(layout: Layout, leaf: str, swing: str) -> None:
+    model, data = build(with_leaf(layout, leaf=leaf, swing=swing, initial_state="open"))
     door = next(opening for opening in layout.openings if opening.type == "door")
 
     assert hinge_degrees(data) == pytest.approx(90)
-    assert not find_door_latches(model) or not is_latched(data, find_door_latches(model)[0])
+    assert not is_latched(data, find_door_latches(model)[0])
 
-    # The panel's middle is out to the swing side, by about half the door's width, near the hinge's jamb.
+    # Stand on the side the door opens to, facing it: the open leaf stands out toward you,
+    # on your left for a left-handed door.
+    toward_you = wall_left(model, data) * (1 if swing == "left" else -1)
+    facing = -toward_you
+    your_left = np.array([-facing[1], facing[0], 0.0])
     middle = data.geom("door1/panel").xpos - data.body("door1").xpos
-    out = middle @ wall_left(model, data) * (1 if swing == "left" else -1)
-    along = middle @ data.body("door1").xmat.reshape(3, 3)[:, 0] * (1 if leaf == "end" else -1)
-    assert out == pytest.approx(door.width / 2, abs=0.08)
-    assert along == pytest.approx(door.width / 2, abs=0.08)
+    assert middle @ toward_you == pytest.approx(door.width / 2, abs=0.08)
+    assert middle @ your_left * (1 if leaf == "left_handed" else -1) == pytest.approx(door.width / 2, abs=0.08)
 
 
 def test_ajar_door_starts_unlatched_and_a_little_open(layout: Layout) -> None:
-    model, data = build(with_leaf(layout, leaf="end", swing="right", start="ajar"))
+    model, data = build(with_leaf(layout, leaf="right_handed", swing="right", initial_state="ajar"))
 
     assert hinge_degrees(data) == pytest.approx(10)
     assert not is_latched(data, find_door_latches(model)[0])
 
 
 def test_leaf_settings_are_checked(layout: Layout) -> None:
-    with pytest.raises(ValueError, match="leaf must be"):
+    with pytest.raises(ValueError, match="type must be"):
         check_layout(with_leaf(layout, leaf="middle"))
-    window = replace(layout, openings=[replace(opening, leaf="start") for opening in layout.openings])
+    with pytest.raises(ValueError, match="starts closed, ajar or open"):
+        check_layout(with_leaf(layout, leaf="left_handed", initial_state="latched"))
+    window = replace(layout, openings=[replace(opening, leaf="left_handed") for opening in layout.openings])
     with pytest.raises(ValueError, match="window can't have a leaf"):
         check_layout(window)
 
 
 def test_leaf_is_a_door_property_and_saved(layout: Layout, tmp_path: Path) -> None:
-    changed = set_properties(layout, "door1", {"leaf": "end", "swing": "right", "start": "ajar", "width": 0.8})
+    values = {"leaf": "right_handed", "swing": "right", "initial_state": "ajar", "width": 0.8}
+    changed = set_properties(layout, "door1", values)
     door = next(opening for opening in changed.openings if opening.id == "door1")
-    assert (door.leaf, door.swing, door.start, door.width) == ("end", "right", "ajar", 0.8)
+    assert (door.leaf, door.swing, door.initial_state, door.width) == ("right_handed", "right", "ajar", 0.8)
 
     save_layout(changed, tmp_path / "environment.json")
     assert load_layout(tmp_path / "environment.json") == changed
@@ -146,4 +151,4 @@ def test_new_doors_come_with_a_leaf(layout: Layout) -> None:
     door = add_opening(layout, "door", (start.x + end.x) / 2, (start.y + end.y) / 2, 0.2).openings[-1]
     window = add_opening(layout, "window", (start.x + end.x) / 2, (start.y + end.y) / 2, 0.2).openings[-1]
 
-    assert (door.leaf, window.leaf) == ("start", "none")
+    assert (door.leaf, window.leaf) == ("left_handed", "none")

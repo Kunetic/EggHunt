@@ -43,9 +43,11 @@ class Wall:
     height: float
 
 
-LEAVES = ("none", "start", "end")  # A door without a leaf, or one hinged at the side nearer the wall's start or end.
+# A door's type: no leaf, or a leaf that's left- or right-handed. Facing the door from the side it opens toward,
+# a left-handed door has its hinges on the left.
+LEAVES = ("none", "left_handed", "right_handed")
 SWINGS = ("left", "right")  # The side of the wall a door's leaf opens to.
-DOOR_STARTS = ("latched", "ajar", "open")  # How a door's leaf is when a scene starts.
+DOOR_STATES = ("closed", "ajar", "open")  # How a door's leaf is when a scene starts; a closed door is latched.
 
 
 @dataclass(frozen=True)
@@ -54,7 +56,7 @@ class Opening:
 
     Offset is the distance from the wall's start node to the near edge of the opening.
     Sill is the height of the bottom of the opening above the floor.
-    A door can have a leaf (see LEAVES, SWINGS and DOOR_STARTS); a window never has one.
+    A door can have a leaf (see LEAVES, SWINGS and DOOR_STATES); a window never has one.
     """
 
     id: str
@@ -66,7 +68,17 @@ class Opening:
     sill: float
     leaf: str = "none"
     swing: str = "left"
-    start: str = "latched"
+    initial_state: str = "closed"
+
+    @property
+    def hinged_at_start(self) -> bool:
+        """Tell whether a door's hinges are at the side of the opening nearer its wall's start.
+
+        Facing a door that opens to the wall's left side, the wall's end is on the left, so a
+        left-handed door there is hinged at the end; to the right side, it's the other way round.
+        """
+
+        return (self.leaf == "left_handed") == (self.swing == "right")
 
 
 @dataclass(frozen=True)
@@ -228,11 +240,12 @@ def check_leaf(opening: Opening) -> None:
     """Refuse leaf settings that aren't known, and a leaf in a window."""
 
     if opening.leaf not in LEAVES:
-        raise ValueError(f"A door's leaf must be one of {', '.join(LEAVES)}")
+        raise ValueError(f"A door's type must be one of {', '.join(LEAVES)}")
     if opening.swing not in SWINGS:
         raise ValueError(f"A door's leaf opens to the left or right side, not {opening.swing}")
-    if opening.start not in DOOR_STARTS:
-        raise ValueError(f"A door starts {', '.join(DOOR_STARTS[:-1])} or {DOOR_STARTS[-1]}, not {opening.start}")
+    if opening.initial_state not in DOOR_STATES:
+        states = f"{', '.join(DOOR_STATES[:-1])} or {DOOR_STATES[-1]}"
+        raise ValueError(f"A door starts {states}, not {opening.initial_state}")
     if opening.type == "window" and opening.leaf != "none":
         raise ValueError("A window can't have a leaf")
 

@@ -38,7 +38,7 @@ LEAF_DENSITY = 250.0  # Kilograms per cubic meter; a hollow-core door, about 15 
 OPEN_RANGE = math.radians(100)  # How far a leaf can swing open.
 HINGE_DAMPING = 3.0  # Newton meter seconds per radian; a push swings the leaf smoothly, without bouncing.
 HINGE_FRICTION = 0.5  # Newton meters; enough that a leaf stays where it was left.
-START_ANGLES = {"latched": 0.0, "ajar": math.radians(10), "open": math.radians(90)}  # By DOOR_STARTS.
+START_ANGLES = {"closed": 0.0, "ajar": math.radians(10), "open": math.radians(90)}  # By DOOR_STATES.
 
 HANDLE_HEIGHT = 1.0  # Meters above the floor.
 HANDLE_INSET = 0.07  # Meters from the leaf's free edge to the spindle.
@@ -79,7 +79,7 @@ def add_door(scene: mujoco.MjSpec, layout: Layout, wall: Wall, opening: Opening)
 
     add_frame(body, opening.width, opening.height, wall.thickness)
     if opening.leaf != "none":
-        angle = START_ANGLES[opening.start]
+        angle = START_ANGLES[opening.initial_state]
         unit = math.degrees if scene.compiler.degree else float
         add_leaf(body, opening, wall.thickness, angle, unit)
 
@@ -89,7 +89,7 @@ def add_door(scene: mujoco.MjSpec, layout: Layout, wall: Wall, opening: Opening)
         latch.objtype = mujoco.mjtObj.mjOBJ_JOINT
         latch.name1 = f"{opening.id}/hinge"
         latch.data[0:5] = [-angle, 0, 0, 0, 0]
-        latch.active = opening.start == "latched"
+        latch.active = opening.initial_state == "closed"
 
 
 def add_frame(body: mujoco.MjsBody, width: float, height: float, thickness: float) -> None:
@@ -130,7 +130,7 @@ def add_leaf(
     """
 
     clear_half = opening.width / 2 - LINING
-    along = 1 if opening.leaf == "start" else -1  # From the hinge toward the free edge, in the door's x.
+    along = 1 if opening.hinged_at_start else -1  # From the hinge toward the free edge, in the door's x.
     side = 1 if opening.swing == "left" else -1  # The side it opens to, in the door's y.
     opens = side * along  # The opening side, in the leaf's own y (the leaf is turned half around when along is -1).
 
