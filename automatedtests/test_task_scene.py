@@ -9,11 +9,13 @@ import pytest
 
 from egghunt.robot.stretch_model import find_stretch_xml
 from egghunt.task.task_scene import TaskScene, load_task_scene
+from scene_toolkit.layout.layout_file import load_layout, save_layout
 from scene_toolkit.layout.placed_objects import ObjectAnchor
 from scene_toolkit.layout.volumes import Volume
 from scene_toolkit.task.task_file import load_task, save_task
 
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
+DRAWER_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "drawer_task.json"
 
 
 @pytest.fixture(scope="module")
@@ -80,3 +82,19 @@ def test_eggs_from_a_volume_on_the_table_become_targets(tmp_path: Path) -> None:
     assert [egg.egg_id for egg in scene.eggs] == ["egg1", "hidden_1", "hidden_2"]
     assert not scene.left_out
     assert load_task_scene(room / "tasks" / "test_task.json", seed=4).task == scene.task
+
+
+def test_eggs_in_the_environment_are_hunted_too_and_know_their_drawer(tmp_path: Path) -> None:
+    room = tmp_path / "drawer_room"
+    shutil.copytree(DRAWER_TASK.parent.parent, room)
+    layout = load_layout(room / "environment.json")
+    in_drawer = Volume("in_drawer", ObjectAnchor("cabinet1", 0.0, 0.0, 0, "drawer_3"), None, {"egg": 1}, (1, 1))
+    save_layout(replace(layout, volumes=[in_drawer]), room / "environment.json")
+
+    try:
+        scene = load_task_scene(room / "tasks" / "drawer_task.json")
+    except FileNotFoundError as error:
+        pytest.skip(str(error))
+
+    drawers = {egg.egg_id: egg.drawer for egg in scene.eggs}
+    assert drawers == {"in_drawer_1": "cabinet1/drawer_3", "egg1": "cabinet1/drawer_2"}

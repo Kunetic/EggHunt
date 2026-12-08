@@ -11,7 +11,7 @@ import numpy as np
 
 from egghunt.robot.stretch_model import FINGERTIP_BODIES, ROBOT_PREFIX
 from egghunt.world.floor_map import FloorMap
-from egghunt.world.world_state import DoorState, ObjectState, RobotState, WorldState
+from egghunt.world.world_state import DoorState, DrawerState, ObjectState, RobotState, WorldState
 from scene_toolkit.scene.door_latches import DoorLatch, find_door_latches, is_latched
 
 # Meters from the middle of a lever toward its end, where the robot presses it: far enough out to turn it easily,
@@ -22,7 +22,7 @@ LEVER_PRESS_SHIFT = 0.035
 def read_world_state(
     model: mujoco.MjModel, data: mujoco.MjData, tracked: dict[str, str], floor_map: FloorMap | None = None
 ) -> WorldState:
-    """Read the robot, the tracked objects and the doors from the simulation.
+    """Read the robot, the tracked objects, the doors and the drawers from the simulation.
 
     tracked maps each object's body name to its kind, for example {"egg1": "egg"}.
     The floor map doesn't change, so it's built once (see floor_map.py) and passed in.
@@ -32,7 +32,49 @@ def read_world_state(
     robot = read_robot_state(data, read_holding(model, data, tracked))
     doors = tuple(read_door(model, data, latch) for latch in find_door_latches(model))
 
-    return WorldState(time=data.time, robot=robot, objects=objects, floor_map=floor_map, doors=doors)
+    drawers = tuple(read_drawer(model, data, body, joint, handle) for body, joint, handle in find_drawers(model))
+
+    return WorldState(time=data.time, robot=robot, objects=objects, floor_map=floor_map, doors=doors, drawers=drawers)
+
+
+def find_drawers(model: mujoco.MjModel) -> list[tuple[int, int, int]]:
+    """Return the drawers in the model, as (body, slide joint, handle bar geom) ids.
+
+    A drawer is a body on one slide joint with a geom named after it plus "_handle", like a cabinet's drawers.
+    """
+
+    drawers = []
+    for body in range(model.nbody):
+        if model.body_jntnum[body] != 1:
+            continue
+        joint = model.body_jntadr[body]
+        handle = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, f"{model.body(body).name}_handle")
+        if model.jnt_type[joint] == mujoco.mjtJoint.mjJNT_SLIDE and handle >= 0:
+            drawers.append((body, joint, handle))
+
+    return drawers
+
+
+def read_drawer(model: mujoco.MjModel, data: mujoco.MjData, body: int, joint: int, handle: int) -> DrawerState:
+    """Read a drawer, as scene_toolkit's cabinet builds it.
+
+    The drawer's body sits in the middle of its front's outer face, and the "<drawer>_front" geom is the front panel.
+    """
+
+    pull = data.xaxis[joint][:2] / np.linalg.norm(data.xaxis[joint][:2])
+    front = data.xpos[body]
+    bar = data.geom_xpos[handle]
+    panel = model.geom(f"{model.body(body).name}_front").id
+
+    return DrawerState(
+        id=model.body(body).name,
+        handle=(float(bar[0]), float(bar[1]), float(bar[2])),
+        pull=(float(pull[0]), float(pull[1])),
+        opening=float(data.qpos[model.jnt_qposadr[joint]]),
+        max_opening=float(model.jnt_range[joint][1]),
+        front=(float(front[0]), float(front[1])),
+        top=float(data.geom_xpos[panel][2] + model.geom_size[panel][2]),
+    )
 
 
 def read_door(model: mujoco.MjModel, data: mujoco.MjData, latch: DoorLatch) -> DoorState:

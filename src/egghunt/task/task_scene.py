@@ -2,7 +2,8 @@
 
 The layout's furniture and the task's eggs and basket are prefabs from EggHunt's prefab folder.
 Volumes in the environment and the task are filled first (see scene_toolkit.spawning), so eggs can be
-hidden by chance. EggHunt finds its eggs and its basket among the task's objects by their prefab.
+hidden by chance. EggHunt finds its eggs by their prefab among the environment's objects and the task's,
+and its basket among the task's.
 """
 
 from dataclasses import dataclass, field, replace
@@ -74,4 +75,6 @@ def build_task_scene(task: Task, layout: Layout, robot_spec: mujoco.MjSpec, cata
     if len(baskets) != 1:
         raise ValueError(f"The task needs exactly one basket, not {len(baskets)}")
 
-    return TaskScene(built.spec, task, find_egg_targets(built, task.objects), built.objects[baskets[0]])
+    eggs = find_egg_targets(built, [*layout.objects, *task.objects])
+
+    return TaskScene(built.spec, task, eggs, built.objects[baskets[0]])

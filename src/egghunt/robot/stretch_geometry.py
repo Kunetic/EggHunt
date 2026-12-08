@@ -19,9 +19,24 @@ GRIPPER_OPEN = 0.04
 # away when the gripper opens.
 GRIPPER_CLOSED = -0.01
 
+# With the wrist pointing the gripper straight down, the grasp point lies this much lower than with it straight.
+DOWN_GRASP_ABOVE_LIFT = GRASP_ABOVE_LIFT - 0.244
+# With the wrist turned (WRIST_TURNED), the grasp point lies this far forward of the base's center, and this far
+# sideways with the arm pulled in; it's as high as with the wrist straight.
+TURNED_FORWARD_REACH = 0.248
+TURNED_SIDE_REACH = ARM_SIDE_REACH - 0.271
+
 # Partial poses: actuator targets that are set together.
-WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0}
-WRIST_STOWED = {"wrist_yaw": 2.7, "wrist_pitch": 0.0}  # Folded in over the base for driving, 10 cm clear of the mast.
+WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0, "wrist_roll": 0.0}
+# Folded in over the base for driving, 10 cm clear of the mast.
+WRIST_STOWED = {"wrist_yaw": 2.7, "wrist_pitch": 0.0, "wrist_roll": 0.0}
+# Pointing down, with the fingers closing across the arm. Along the arm, past the grasp point, the gripper's body
+# sticks out about 9 cm, 13 to 23 cm above the grasp point, and the wrist above it about 5 cm, 24 to 34 cm above it.
+WRIST_DOWN = {"wrist_yaw": 0.0, "wrist_pitch": -1.57, "wrist_roll": 0.0}
+# Turned to point level along the robot's forward direction, rolled so the fingers close up and down, like on
+# a drawer handle's bar. Along the arm, past the grasp point, the gripper's body sticks out about 4.5 cm,
+# and the wrist about 5 cm, 6 to 11 cm above the grasp point.
+WRIST_TURNED = {"wrist_yaw": 1.57, "wrist_pitch": 0.0, "wrist_roll": -1.57}
 GRIPPER_OPENED = {"gripper": GRIPPER_OPEN}
 GRIPPER_CLOSED_POSE = {"gripper": GRIPPER_CLOSED}
 # Where the joints stand when the robot is placed; the hunt glides them from there.

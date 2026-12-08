@@ -20,6 +20,7 @@ from egghunt.world.sim_reader import read_world_state
 
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task.json"
+DRAWER_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "drawer_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
 
 
@@ -152,4 +153,59 @@ def test_robot_opens_the_door_on_its_way() -> None:
     assert {"door_to_egg_press_lever", "door_to_egg_push_door"} <= states
     assert max(tilts) < 5
     assert math.degrees(data.joint("door1/hinge").qpos[0]) > 60
+    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)
+
+
+def load_or_skip(path: Path) -> TaskScene:
+    """Build a task, or skip when Menagerie isn't installed."""
+
+    try:
+        return load_task_scene(path)
+    except FileNotFoundError as error:
+        pytest.skip(str(error))
+
+
+def test_world_state_shows_the_drawers() -> None:
+    task_scene = load_or_skip(DRAWER_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    data.joint("cabinet1/drawer_2_slide").qpos[0] = 0.2
+    mujoco.mj_forward(model, data)
+
+    world = read_world_state(model, data, task_scene.tracked())
+    drawer = world.find_drawer("cabinet1/drawer_2")
+
+    # The cabinet stands against the room's top wall, at x = 2, so its drawers slide out along -y.
+    assert len(world.drawers) == 3
+    assert drawer.pull == pytest.approx((0.0, -1.0), abs=1e-9)
+    assert drawer.opening == pytest.approx(0.2)
+    assert drawer.handle[0] == pytest.approx(2.0)
+    assert drawer.shut(drawer.handle)[1] == pytest.approx(drawer.handle[1] + 0.2)
+    # The cabinet's face is where the drawer's front is when shut; a point 0.1 m in front of it is out by 0.1 m.
+    face_y = drawer.front[1] + 0.2
+    assert drawer.out_of_furniture(2.0, face_y - 0.1) == pytest.approx(0.1)
+
+
+def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it() -> None:
+    # The egg lies in the cabinet's middle drawer, against the room's far wall; the basket stands in the same room.
+    task_scene = load_or_skip(DRAWER_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
+    states = set()
+    tilts = []
+    widest = [0.0]
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+        widest[0] = max(widest[0], data.joint("cabinet1/drawer_2_slide").qpos[0])
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert {"pull_drawer", "reach_around_drawer_egg", "push_drawer_shut"} <= states
+    assert widest[0] > 0.35
+    assert data.joint("cabinet1/drawer_2_slide").qpos[0] < 0.03
+    assert max(tilts) < 5
     assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)

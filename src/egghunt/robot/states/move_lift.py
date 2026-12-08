@@ -14,10 +14,12 @@ from egghunt.world.world_state import WorldState
 class MoveLift:
     """Works out the lift's goal once, when the state starts, slides the target there and waits for the lift."""
 
-    def __init__(self, height: NumberFn) -> None:
-        """height gives the grasp point's height in meters above the floor, with the wrist straight."""
+    def __init__(self, height: NumberFn, above_lift: float = GRASP_ABOVE_LIFT) -> None:
+        """height gives the grasp point's height in meters above the floor; above_lift is how far the grasp point
+        lies above the lift's target in the wrist's pose: GRASP_ABOVE_LIFT with the wrist straight."""
 
         self.height = height
+        self.above_lift = above_lift
         self.goal = 0.0
         self.last_time = 0.0
         self.watcher = StillWatcher()
@@ -25,7 +27,7 @@ class MoveLift:
     def enter(self, memory: HuntMemory, world: WorldState) -> None:
         """Work out the lift's goal."""
 
-        self.goal = self.height(memory, world) - GRASP_ABOVE_LIFT
+        self.goal = self.height(memory, world) - self.above_lift
         self.last_time = world.time
         self.watcher = StillWatcher()
 

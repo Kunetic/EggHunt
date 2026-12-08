@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "robot_start": {
+    "x": 1.5,
+    "y": 1.5,
+    "rotation": 90
+  },
+  "objects": [
+    {
+      "id": "basket",
+      "prefab": "basket",
+      "anchor": {
+        "x": 3.3,
+        "y": 0.8,
+        "rotation": 0
+      }
+    },
+    {
+      "id": "egg1",
+      "prefab": "egg",
+      "anchor": {
+        "object": "cabinet1",
+        "slot": "drawer_2",
+        "x": 0.1,
+        "y": -0.05,
+        "rotation": 0
+      }
+    }
+  ],
+  "volumes": [],
+  "seed": 0
+}

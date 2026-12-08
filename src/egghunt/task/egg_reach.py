@@ -2,6 +2,8 @@
 
 An egg lies in a slot, like a table's top. The robot reaches in across the slot edge
 nearest to the egg, straight toward the slot's middle, so the reach is as short as it can be.
+An egg in a drawer is fetched from the drawer's front instead, once the drawer is pulled open;
+its target names the drawer.
 """
 
 from dataclasses import dataclass
@@ -20,11 +22,15 @@ INWARD_FROM_EDGE = {"+x": (-1.0, 0.0), "-x": (1.0, 0.0), "+y": (0.0, -1.0), "-y"
 
 @dataclass(frozen=True)
 class EggTarget:
-    """Where an egg's middle starts, and the level direction to reach toward it, as a unit vector."""
+    """Where an egg's middle starts, and the level direction to reach toward it, as a unit vector.
+
+    drawer is the body name of the drawer the egg lies in, or None when it lies on something fixed.
+    """
 
     egg_id: str
     position: tuple[float, float, float]
     approach: tuple[float, float]
+    drawer: str | None = None
 
 
 def find_egg_targets(scene: BuiltScene, objects: list[PlacedObject]) -> list[EggTarget]:
@@ -44,7 +50,10 @@ def egg_target(scene: BuiltScene, egg: PlacedObject) -> EggTarget:
     base = scene.objects[egg.id].position
     position = (base[0], base[1], base[2] + EGG_RADIUS)
 
-    return EggTarget(egg.id, position, reach_direction(slot.center, slot.rotation, slot.half_size, base))
+    approach = reach_direction(slot.center, slot.rotation, slot.half_size, base)
+    drawer = f"{anchor.object}/{slot.moving_part}" if slot.moving_part else None
+
+    return EggTarget(egg.id, position, approach, drawer)
 
 
 def reach_direction(

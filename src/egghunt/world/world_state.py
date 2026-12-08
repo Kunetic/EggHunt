@@ -69,6 +69,31 @@ class DoorState:
 
 
 @dataclass(frozen=True)
+class DrawerState:
+    """A drawer that slides out of a piece of furniture. Points are in meters; level directions are unit vectors."""
+
+    id: str
+    handle: tuple[float, float, float]  # The middle of the handle's bar, where it is now.
+    pull: tuple[float, float]  # The level direction the drawer slides out in.
+    opening: float  # Meters the drawer is out; 0 when shut.
+    max_opening: float  # Meters it can slide out.
+    front: tuple[float, float]  # The middle of the drawer front's outer face, where it is now.
+    top: float  # The height of the top edge of the drawer's front.
+
+    def shut(self, point: tuple[float, float, float]) -> tuple[float, float, float]:
+        """Where a point on the drawer is when the drawer is shut."""
+
+        x, y, z = point
+        return x - self.pull[0] * self.opening, y - self.pull[1] * self.opening, z
+
+    def out_of_furniture(self, x: float, y: float) -> float:
+        """How far a point lies out in front of the furniture's face, the drawer front's place when shut."""
+
+        face_x, face_y, _ = self.shut((*self.front, 0.0))
+        return (x - face_x) * self.pull[0] + (y - face_y) * self.pull[1]
+
+
+@dataclass(frozen=True)
 class WorldState:
     """Everything the controllers know at one moment."""
 
@@ -77,6 +102,7 @@ class WorldState:
     objects: list[ObjectState]
     floor_map: FloorMap | None = None  # Where the robot can drive; None when no map is known.
     doors: tuple[DoorState, ...] = ()  # The doors with a leaf, which the robot may have to open.
+    drawers: tuple[DrawerState, ...] = ()  # The drawers with a handle, which the robot may have to open.
 
     def find(self, object_id: str) -> ObjectState:
         """Return the object with this id, or raise when it isn't known."""
@@ -95,3 +121,12 @@ class WorldState:
                 return door
 
         raise ValueError(f"Unknown door {door_id}")
+
+    def find_drawer(self, drawer_id: str) -> DrawerState:
+        """Return the drawer with this id, or raise when it isn't known."""
+
+        for drawer in self.drawers:
+            if drawer.id == drawer_id:
+                return drawer
+
+        raise ValueError(f"Unknown drawer {drawer_id}")

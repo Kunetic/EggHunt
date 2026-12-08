@@ -14,6 +14,7 @@ PointFn = Callable[[HuntMemory, WorldState], tuple[float, float, float]]
 NumberFn = Callable[[HuntMemory, WorldState], float]
 
 STANCE_EXTENSION = 0.25  # How far we plan to extend the arm, which sets where the robot parks.
+HANDLE_GRIP_SHIFT = 0.008  # Meters in front of a drawer handle's bar middle to grip it at.
 
 
 def glide(target: float, goal: float, step: float) -> float:
@@ -40,20 +41,65 @@ def lever_position(memory: HuntMemory, world: WorldState) -> tuple[float, float,
     return world.find_door(memory.door_id).lever_on_push_side()
 
 
+def grip_spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """Where the grasp point goes to grip the handle of the drawer being opened, where it is now.
+
+    It's a little in front of the bar's middle, so the gripper's body stays clear of the drawer behind the bar.
+    """
+
+    drawer = world.find_drawer(memory.drawer_id)
+    x, y, z = drawer.handle
+    return x + drawer.pull[0] * HANDLE_GRIP_SHIFT, y + drawer.pull[1] * HANDLE_GRIP_SHIFT, z
+
+
+def shut_grip_spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """Where the grasp point goes to grip the handle of the drawer being opened, when the drawer is shut."""
+
+    return world.find_drawer(memory.drawer_id).shut(grip_spot(memory, world))
+
+
+def drawer_front(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """The middle of the top edge of the drawer front's outer face, where it is now."""
+
+    drawer = world.find_drawer(memory.drawer_id)
+    return drawer.front[0], drawer.front[1], drawer.top
+
+
+def furniture_face(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """Where the middle of the top edge of the drawer's front is when the drawer is shut."""
+
+    return world.find_drawer(memory.drawer_id).shut(drawer_front(memory, world))
+
+
+def highest(*heights: NumberFn) -> NumberFn:
+    """The highest of some heights."""
+
+    return lambda memory, world: max(height(memory, world) for height in heights)
+
+
 def fixed(value: float) -> NumberFn:
     """A number that's always the same."""
 
     return lambda memory, world: value
 
 
-def beside(point: PointFn) -> PointFn:
-    """Where the robot should park to reach a spot: an arm's length back from it, against the reach direction."""
+def beside(
+    point: PointFn, extension: float = STANCE_EXTENSION, side_reach: float = ARM_SIDE_REACH, forward: float = 0.0
+) -> PointFn:
+    """Where the robot should park to reach a spot: an arm's length back from it, against the reach direction.
+
+    The arm's length is its extension plus the grasp point's sideways reach with the arm pulled in.
+    forward is how far the grasp point lies ahead of the base's center, like with the wrist turned.
+    The robot faces with its arm toward the reach direction, so it faces the reach direction turned to the left.
+    """
 
     def stance(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
         x, y, _ = point(memory, world)
-        distance = ARM_SIDE_REACH + STANCE_EXTENSION
+        distance = side_reach + extension
+        reach_x, reach_y = memory.approach
+        ahead_x, ahead_y = -reach_y, reach_x
 
-        return x - memory.approach[0] * distance, y - memory.approach[1] * distance, 0.0
+        return x - reach_x * distance - ahead_x * forward, y - reach_y * distance - ahead_y * forward, 0.0
 
     return stance
 
@@ -68,6 +114,43 @@ def raised_by(rise: float) -> NumberFn:
     """A height some distance above where the grasp point is now, with the wrist straight."""
 
     return lambda memory, world: world.robot.lift + GRASP_ABOVE_LIFT + rise
+
+
+def pulled_open(short: float) -> NumberFn:
+    """An arm extension that pulls the drawer being opened out as far as it goes, less some distance,
+    from where the arm's target is now."""
+
+    def extension(memory: HuntMemory, world: WorldState) -> float:
+        drawer = world.find_drawer(memory.drawer_id)
+        return max(memory.targets["arm"] - (drawer.max_opening - drawer.opening - short), 0.0)
+
+    return extension
+
+
+def reach_from_grasp(point: PointFn, past: float = 0.0) -> NumberFn:
+    """How far to extend the arm so the grasp point ends up right above a spot, or some distance past it,
+    measured from where the grasp point is now, which suits any pose of the hand."""
+
+    def extension(memory: HuntMemory, world: WorldState) -> float:
+        x, y, _ = point(memory, world)
+        grasp_x, grasp_y, _ = world.robot.grasp_point
+        sideways = (x - grasp_x) * memory.approach[0] + (y - grasp_y) * memory.approach[1]
+
+        return min(max(memory.targets["arm"] + sideways + past, 0.0), ARM_MAX)
+
+    return extension
+
+
+def no_further_than(extension: NumberFn) -> NumberFn:
+    """An arm extension, unless the arm's target now is shorter: then the arm stays where it is."""
+
+    return lambda memory, world: min(extension(memory, world), memory.targets["arm"])
+
+
+def shorter(*extensions: NumberFn) -> NumberFn:
+    """The shortest of some arm extensions."""
+
+    return lambda memory, world: min(extension(memory, world) for extension in extensions)
 
 
 def reach_to(point: PointFn, past: float = 0.0) -> NumberFn:
