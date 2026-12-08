@@ -7,6 +7,7 @@
 //     Environment: test_room ● [💾] ▸   clicking the row edits the environment; ▸ opens the environment menu
 //
 // A blue dot marks a layer with unsaved changes, and a save button (a disk) saves just that layer; each layer is saved on its own (saving.js).
+// While any layer has unsaved changes, the Layer button itself carries a save-all button (two disks), left of its ▾.
 // The task menu picks which task is shown, makes, renames, deletes and saves tasks, and runs the shown one
 // (task_run.js). Making, renaming and deleting change the task files at once, so undo doesn't take them back.
 // The environment menu opens, makes, renames and saves environments (environment_menu.js).
@@ -20,7 +21,7 @@ import {
   saveEnvironment,
   saveShownTask,
 } from "./environment_menu.js";
-import { isUnsaved, unsavedDot } from "./saving.js";
+import { isUnsaved, saveLayers, unsavedDot } from "./saving.js";
 import { runTask, stopRun } from "./task_run.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
 
@@ -33,6 +34,13 @@ export function connectLayers(onChange) {
     event.stopPropagation();
     showLayerMenu();
   });
+
+  const saveAll = document.getElementById("save-all");
+  saveAll.innerHTML = SAVE_ALL_ICON;
+  saveAll.addEventListener("click", (event) => {
+    event.stopPropagation();
+    saveAllLayers();
+  });
 }
 
 // Show the active layer on the Layer button, with a dot when it has unsaved changes.
@@ -42,6 +50,24 @@ export function showLayers() {
   const label = onTask ? `Task ${layers.task}` : "Environment";
   const unsaved = onTask ? isUnsaved(layers.task) : isUnsaved();
   document.getElementById("layers-label").innerHTML = `Layer: ${label}${unsavedDot(unsaved)}`;
+
+  const anyUnsaved = isUnsaved() || Boolean(layers.task && isUnsaved(layers.task));
+  document.getElementById("save-all").hidden = !anyUnsaved;
+  document.getElementById("layers-anchor").classList.toggle("can-save-all", anyUnsaved);
+}
+
+// Save the environment and the shown task, those of them with unsaved changes.
+// An environment that was never saved needs a name first, so then only that is asked for.
+async function saveAllLayers() {
+  const task = state.layers.task;
+  const tasks = task && isUnsaved(task) ? [task] : [];
+  if (isUnsaved() && !state.file.name) {
+    await saveEnvironment();
+    return;
+  }
+
+  closePopup();
+  await saveLayers(isUnsaved(), tasks);
 }
 
 // Switch to the other layer. With no task shown there's no task layer, so the menu opens to pick or make one.
@@ -147,6 +173,14 @@ const SAVE_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="
   <path d="M2 1.5h9.5l3 3v10H2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
   <rect x="4.5" y="1.5" width="6" height="4" fill="none" stroke="currentColor" stroke-width="1.3"/>
   <rect x="4" y="9" width="8" height="5.5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+</svg>`;
+
+// Two disks, one behind the other: save everything.
+const SAVE_ALL_ICON = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+  <path d="M4.5 4.5V1h8l3 3v8h-3.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M1 4.5h8l3 3v8H1z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+  <rect x="3" y="4.5" width="5" height="3" fill="none" stroke="currentColor" stroke-width="1.2"/>
+  <rect x="2.8" y="11" width="7.4" height="4.5" fill="none" stroke="currentColor" stroke-width="1.2"/>
 </svg>`;
 
 // Fill the task menu: the tasks to show (• for unsaved ones), then making, renaming, deleting, saving and running.
