@@ -3,13 +3,15 @@
 // and, on top of it, a task (the robot's start and the task's objects). One task is shown at a time.
 // Only the active layer can be edited; the other one is drawn, but locked (and faded when it's the task).
 //
-//   ✓ Task: test_task   ▸     clicking the row edits the task; ▸ opens the task menu
-//     Environment             clicking the row edits the environment
+//   ✓ Task: test_task          ▸     clicking the row edits the task; ▸ opens the task menu
+//     Environment: test_room • ▸     clicking the row edits the environment; ▸ opens the environment menu
 //
 // The task menu picks which task is shown, and makes, renames and deletes tasks.
-// Those are edits, so undo takes them back. L switches between the two layers.
+// Those are edits, so undo takes them back. The environment menu opens, makes, renames and saves
+// environments (environment_menu.js). L switches between the two layers.
 
 import { runAction, state } from "./editor_state.js";
+import { environmentName, fillEnvironmentMenu } from "./environment_menu.js";
 import { addMenuEntry, addMenuHeading, askName, closePopup, openDropBox } from "./popups.js";
 
 let afterChange = () => {};
@@ -43,61 +45,72 @@ export async function toggleLayer() {
 }
 
 // Show the layer menu: the task layer on top of the environment layer, the active one checked.
-// With taskMenuOpen, the task menu opens next to it right away.
+// Each row's ▸ opens a menu to its right: the task menu, or the environment menu (environment_menu.js).
+// With taskMenuOpen, the task menu opens right away.
 function showLayerMenu(taskMenuOpen = false) {
   const layers = state.layers;
   const box = openDropBox(anchor(), "left", "menu layer-menu");
+  const unsaved = state.file.unsaved ? " •" : "";
 
-  // The task row: the layer's entry, the ▸ button, and the task menu that ▸ opens to the right.
-  const taskRow = document.createElement("div");
-  taskRow.className = "layer-row";
-  box.appendChild(taskRow);
+  // Without a task there's nothing to edit, so clicking the task layer opens the task menu instead.
+  const taskRow = layerRow(box, {
+    label: `Task: ${layers.task ?? "none"}`,
+    checked: layers.active === "task",
+    title: layers.task ? "Edit the task's robot start and objects (L)" : "Pick a task to edit, or make one",
+    action: (toggleMenu) => (layers.task ? useLayer("task") : toggleMenu()),
+    menuTitle: "Pick, make, rename or delete tasks",
+    fillMenu: fillTaskMenu,
+  });
 
-  const taskMenu = document.createElement("div");
-  taskMenu.className = "menu task-menu";
-  taskMenu.hidden = true;
-  const toggleTaskMenu = () => {
-    taskMenu.hidden = !taskMenu.hidden;
-    if (!taskMenu.hidden && !taskMenu.childElementCount) {
-      fillTaskMenu(taskMenu);
+  layerRow(box, {
+    label: `Environment: ${environmentName()}${unsaved}`,
+    checked: layers.active === "environment",
+    title: "Edit walls, doors, windows and furniture (L)",
+    action: () => useLayer("environment"),
+    menuTitle: "Open, make, rename or save environments",
+    fillMenu: fillEnvironmentMenu,
+  });
+
+  if (taskMenuOpen) {
+    taskRow.toggleMenu();
+  }
+}
+
+// Add a layer's row to the menu: its entry, checked when it's the active layer, and a ▸ button that
+// opens the layer's own menu to the right, filled by fillMenu the first time. Only one of those is open at a time.
+// Clicking the entry runs action, which gets the function that opens or closes the layer's menu.
+function layerRow(box, { label, checked, title, action, menuTitle, fillMenu }) {
+  const row = document.createElement("div");
+  row.className = "layer-row";
+
+  const menu = document.createElement("div");
+  menu.className = "menu side-menu";
+  menu.hidden = true;
+  const toggleMenu = () => {
+    const opening = menu.hidden;
+    box.querySelectorAll(".side-menu").forEach((other) => (other.hidden = true));
+    menu.hidden = !opening;
+    if (opening && !menu.childElementCount) {
+      fillMenu(menu);
     }
   };
 
-  // Without a task there's nothing to edit, so clicking the entry opens the task menu instead.
-  const taskEntry = layerEntry(taskRow, `Task: ${layers.task ?? "none"}`, layers.active === "task", () =>
-    layers.task ? useLayer("task") : toggleTaskMenu(),
-  );
-  taskEntry.title = layers.task ? "Edit the task's robot start and objects (L)" : "Pick a task to edit, or make one";
+  const entry = document.createElement("button");
+  entry.textContent = label;
+  entry.title = title;
+  entry.classList.toggle("checked", checked);
+  entry.addEventListener("click", () => action(toggleMenu));
 
   const more = document.createElement("button");
   more.className = "more";
   more.textContent = "▸";
-  more.title = "Pick, make, rename or delete tasks";
-  more.addEventListener("click", toggleTaskMenu);
-  taskRow.append(more, taskMenu);
+  more.title = menuTitle;
+  more.addEventListener("click", toggleMenu);
 
-  const environmentRow = document.createElement("div");
-  environmentRow.className = "layer-row";
-  box.appendChild(environmentRow);
-  const environmentEntry = layerEntry(environmentRow, "Environment", layers.active === "environment", () =>
-    useLayer("environment"),
-  );
-  environmentEntry.title = "Edit walls, doors, windows and furniture (L)";
+  row.append(entry, more, menu);
+  box.appendChild(row);
 
-  if (taskMenuOpen) {
-    toggleTaskMenu();
-  }
-}
-
-// Add a layer's entry to its row, checked when it's the active layer.
-function layerEntry(row, label, checked, action) {
-  const button = document.createElement("button");
-  button.textContent = label;
-  button.classList.toggle("checked", checked);
-  button.addEventListener("click", action);
-  row.appendChild(button);
-
-  return button;
+  return { toggleMenu };
 }
 
 // Fill the task menu: the tasks to show, then making, renaming and deleting them.

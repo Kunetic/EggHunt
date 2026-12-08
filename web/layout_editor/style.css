@@ -106,10 +106,6 @@ body {
   color: #aaa;
 }
 
-/* The file menu button sits at the right end of the top view's half. */
-#file-anchor {
-  margin-left: auto;
-}
 
 /* Boxes that hang below a toolbar button, like the file menu and the task menu,
    lined up with the button's left or right edge. More specific than .menu, whose own placement would win. */
@@ -153,8 +149,8 @@ body {
   padding: 4px 8px;
 }
 
-/* The task menu hangs to the right of the task row. */
-.menu.task-menu {
+/* A layer's own menu hangs to the right of its row. */
+.menu.side-menu {
   top: -4px;
   left: calc(100% + 8px);
   min-width: 160px;

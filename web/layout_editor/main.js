@@ -13,14 +13,14 @@
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
-// The file menu (☰, file_menu.js) makes, opens and saves environments; Ctrl+S saves.
-// The layer switcher (layers.js) picks what's edited: the environment, or one of its tasks.
+// The Layer button (layers.js) picks what's edited: the environment, or one of its tasks.
+// Its menu also opens, makes and saves environments (environment_menu.js); Ctrl+S saves.
 // Only the active layer can be selected and changed; walls, doors and windows only in the environment layer.
 
 import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
-import { connectFileMenu, showFileName } from "./file_menu.js";
+import { connectEnvironmentMenu, showFileName } from "./environment_menu.js";
 import { connectLayers, showLayers, toggleLayer } from "./layers.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
 import { closePopup, isPopupOpen } from "./popups.js";
@@ -389,7 +389,7 @@ async function start() {
   svg.addEventListener("pointerup", onPointerUp);
   svg.addEventListener("wheel", onWheel, { passive: false });
   connectItemMenus(svg, { itemAt, setMode, deleteSelection, render });
-  connectFileMenu(() => {
+  connectEnvironmentMenu(() => {
     setMode("select");
     view.fit(state.layout);
     render();
