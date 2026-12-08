@@ -7,7 +7,7 @@ are only known while the robot runs.
 from collections.abc import Callable
 
 from egghunt.robot.hunt_memory import HuntMemory
-from egghunt.robot.stretch_geometry import ARM_MAX, ARM_SIDE_REACH
+from egghunt.robot.stretch_geometry import ARM_MAX, ARM_SIDE_REACH, GRASP_ABOVE_LIFT
 from egghunt.world.world_state import WorldState
 
 PointFn = Callable[[HuntMemory, WorldState], tuple[float, float, float]]
@@ -56,6 +56,12 @@ def height_above(point: PointFn, clearance: float) -> NumberFn:
     """A height some distance above a spot."""
 
     return lambda memory, world: point(memory, world)[2] + clearance
+
+
+def raised_by(rise: float) -> NumberFn:
+    """A height some distance above where the grasp point is now, with the wrist straight."""
+
+    return lambda memory, world: world.robot.lift + GRASP_ABOVE_LIFT + rise
 
 
 def reach_to(point: PointFn, past: float = 0.0) -> NumberFn:

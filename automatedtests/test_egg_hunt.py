@@ -4,6 +4,7 @@ The full run is the real check that the robot, the egg, the basket and the contr
 """
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 
 import mujoco
@@ -11,6 +12,7 @@ import pytest
 
 from egghunt.robot.control_loop import run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
+from egghunt.robot.state_machine import StateMachine
 from egghunt.scene.basket import BASKET_ID, is_inside_basket
 from egghunt.scene.egg import EGG_RADIUS
 from egghunt.task.task_scene import TaskScene, load_task_scene
@@ -63,10 +65,63 @@ def test_robot_puts_the_egg_in_the_basket(task_scene: TaskScene) -> None:
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
     hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    seen_holding = []
 
-    run_controller(model, data, hunt, {"egg1": "egg", BASKET_ID: "basket"}, max_seconds=200)
+    def note_holding() -> None:
+        if hunt.current == "drive_to_basket":
+            seen_holding.append(read_world_state(model, data, {"egg1": "egg"}).robot.holding)
+
+    tracked = {"egg1": "egg", BASKET_ID: "basket"}
+    world = run_controller(model, data, hunt, tracked, max_seconds=200, after_tick=note_holding)
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
     assert hunt.finished
+
+    # The robot held the egg all the way to the basket, and let go of it there.
+    assert seen_holding and set(seen_holding) == {"egg1"}
+    assert world.robot.holding is None
+
+    # Let the egg come to rest, then check it's in the basket.
+    mujoco.mj_step(model, data, nstep=500)
+    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.task.basket)
+
+
+def move_egg_once(hunt: StateMachine, data: mujoco.MjData, state: str, position: tuple) -> Callable[[], None]:
+    """Return a tick function that takes the egg out of the hand and puts it at a position.
+
+    It does so once, the first time the hunt is in the given state.
+    """
+
+    moved = False
+
+    def move() -> None:
+        nonlocal moved
+        if not moved and hunt.current == state:
+            joint = data.joint("egg1_joint")
+            joint.qpos[:3] = position
+            joint.qvel[:] = 0.0
+            moved = True
+
+    return move
+
+
+def test_egg_dropped_on_the_floor_ends_the_hunt(task_scene: TaskScene) -> None:
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    drop = move_egg_once(hunt, data, "drive_to_basket", (0.8, 0.8, EGG_RADIUS))
+
+    run_controller(model, data, hunt, {"egg1": "egg", BASKET_ID: "basket"}, max_seconds=200, after_tick=drop)
+    assert hunt.failed and hunt.failed_in == "check_dropped_egg"
+
+
+def test_egg_dropped_back_on_the_table_is_fetched_again(task_scene: TaskScene) -> None:
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs, BASKET_ID)
+    drop = move_egg_once(hunt, data, "drive_to_basket", task_scene.eggs[0].position)
+
+    run_controller(model, data, hunt, {"egg1": "egg", BASKET_ID: "basket"}, max_seconds=300, after_tick=drop)
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
 
     # Let the egg come to rest, then check it's in the basket.
     mujoco.mj_step(model, data, nstep=500)

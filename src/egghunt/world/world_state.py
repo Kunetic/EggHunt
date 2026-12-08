@@ -22,6 +22,7 @@ class RobotState:
     arm: float  # How far the telescopic arm is extended.
     gripper: float  # How far the gripper is open.
     grasp_point: tuple[float, float, float]  # The spot between the gripper's fingertips.
+    holding: str | None = None  # The id of the object between the fingertips, or None when the hand is empty.
 
 
 @dataclass(frozen=True)

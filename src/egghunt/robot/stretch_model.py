@@ -20,6 +20,7 @@ DEFAULT_MENAGERIE_PATH = Path.home() / "Projects" / "mujoco_menagerie"
 STRETCH_XML = Path("hello_robot_stretch_3") / "stretch.xml"
 ROBOT_PREFIX = "stretch/"  # Put in front of every name in the robot model, like "stretch/lift".
 FINGERTIP_JOINTS = ["rubber_left_x", "rubber_left_y", "rubber_right_x", "rubber_right_y"]
+FINGERTIP_BODIES = ["rubber_tip_left", "rubber_tip_right"]  # The rubber pads that touch what the gripper holds.
 FINGERTIP_STIFFNESS = 10.0  # Newton meters per radian; Menagerie uses 1.
 FINGERTIP_ARMATURE = 1e-5  # Extra rotational inertia, so the stiffer springs stay stable.
 
