@@ -1,19 +1,20 @@
 """Shows a layout or task file as a live 3D scene in MuJoCo Studio.
 
 This is a Studio plugin. When Studio asks for a model, it builds one from the file:
-a layout file gives the empty apartment, a task file gives its apartment with the
-robot, the basket and the eggs. It asks Studio to watch every file the scene is made from,
+a layout file gives the apartment with its objects. A task file gives whatever the project
+builds for its tasks, like a robot hunting eggs, so the project hands in a function for that.
+It asks Studio to watch every file the scene is made from,
 so saving one (by hand or from the layout editor) rebuilds the 3D scene.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 import mujoco
 from mujoco.studio import messages, plugin
 
-from egghunt.robot.stretch_model import find_stretch_xml
-from egghunt.task.task_scene import egghunt_catalog, load_task_scene
 from scene_toolkit.layout.layout_file import load_layout
+from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.scene.scene_builder import build_scene
 from scene_toolkit.task.task_file import is_task_file, load_task
 
@@ -21,8 +22,23 @@ from scene_toolkit.task.task_file import is_task_file, load_task
 class LayoutScenePlugin(plugin.SimPlugin):
     """Builds the Studio scene from a layout or task file and rebuilds it when a file changes."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self,
+        path: Path,
+        catalog: PrefabCatalog,
+        build_task_spec: Callable[[Path], mujoco.MjSpec],
+        task_extra_files: list[Path],
+    ) -> None:
+        """Show a layout or task file.
+
+        build_task_spec builds a task file's scene; task_extra_files are more files a task scene
+        is made from, like a robot model, so changes to them rebuild the scene too.
+        """
+
         self.path = path
+        self.catalog = catalog
+        self.build_task_spec = build_task_spec
+        self.task_extra_files = task_extra_files
 
     @messages.handler
     def on_load_model(self, event: messages.LoadModelEvent) -> bool:
@@ -50,14 +66,14 @@ class LayoutScenePlugin(plugin.SimPlugin):
         """Build the scene from the file."""
 
         if is_task_file(self.path):
-            return load_task_scene(self.path).spec
+            return self.build_task_spec(self.path)
 
-        return build_scene(load_layout(self.path), egghunt_catalog()).spec
+        return build_scene(load_layout(self.path), self.catalog).spec
 
     def source_files(self) -> list[Path]:
         """Return the files the scene is built from."""
 
         if is_task_file(self.path):
-            return [self.path, load_task(self.path).layout_path, find_stretch_xml()]
+            return [self.path, load_task(self.path).layout_path, *self.task_extra_files]
 
         return [self.path]

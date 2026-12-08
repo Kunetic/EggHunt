@@ -17,7 +17,7 @@ from pathlib import Path
 from mujoco.studio import app as studio_app
 from mujoco.studio import launch_passive, viewer_protocol
 
-from egghunt.scene.layout_studio_plugin import LayoutScenePlugin
+from egghunt.task.egghunt_studio import egghunt_scene_plugin
 
 
 def main() -> None:
@@ -32,7 +32,7 @@ def main() -> None:
     config = viewer_protocol.ViewerConfig(
         title=f"EggHunt: {args.file.name}", gfx=args.gfx, private=True, hot_reload="model"
     )
-    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, LayoutScenePlugin(args.file.resolve())]
+    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, egghunt_scene_plugin(args.file.resolve())]
     launch_passive.run(config, plugins=plugins)
 
 

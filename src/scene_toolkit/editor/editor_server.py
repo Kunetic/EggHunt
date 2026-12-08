@@ -13,7 +13,7 @@ from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from egghunt.editor.editor_session import Document, EditorSession
+from scene_toolkit.editor.editor_session import Document, EditorSession
 from scene_toolkit.layout.item_edits import (
     add_opening,
     delete_item,

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.editor.editor_server import EditorServer
-from egghunt.editor.editor_session import EditorSession
+from scene_toolkit.editor.editor_server import EditorServer
+from scene_toolkit.editor.editor_session import EditorSession
 
 PROJECT = Path(__file__).parent.parent
 DATA = PROJECT / "automatedtests" / "data"

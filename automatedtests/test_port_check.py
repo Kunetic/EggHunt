@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from egghunt.editor.port_check import find_busy_ports, require_free_ports
+from scene_toolkit.editor.port_check import find_busy_ports, require_free_ports
 
 
 def test_taken_port_is_reported_and_stops_the_program() -> None:

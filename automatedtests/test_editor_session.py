@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from egghunt.editor.editor_session import Document, EditorSession
+from scene_toolkit.editor.editor_session import Document, EditorSession
 from scene_toolkit.layout.layout_file import Layout, load_layout
 from scene_toolkit.layout.wall_edits import add_wall
 from scene_toolkit.task.task_edits import move_task_item
