@@ -76,9 +76,11 @@ export class PlanView {
     this.offsetY = height / 2 + ((bottom + top) / 2) * this.scale;
   }
 
-  // Redraw everything. The selection is highlighted; the preview line shows a wall being drawn.
+  // Redraw everything. The selection is highlighted; the preview line shows a wall being drawn,
+  // and the preview box a volume being dragged out (both in world meters, or null).
   // editingTask tells whether a task's layer is active, rather than the environment's.
-  render(layout, selection, previewLine, editingTask) {
+  // Each layer's volumes are drawn as dashed boxes over its objects, with what they spawned see-through.
+  render(layout, selection, previewLine, editingTask, previewBox = null) {
     this.svg.replaceChildren();
     this.editingTask = editingTask;
     const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
@@ -97,6 +99,7 @@ export class PlanView {
     environmentObjects.forEach((item) => this.drawObjectDot(item, selection));
     const marked = markedNodes(layout.walls, selection);
     layout.nodes.forEach((node) => this.drawNode(node, thickestWallAt(layout.walls, node.id), marked.has(node.id)));
+    this.drawVolumes(layout, "layout", selection);
 
     // The task layer on top.
     this.target = this.addLayer(true);
@@ -105,15 +108,57 @@ export class PlanView {
     if (layout.robot_start) {
       this.drawRobotStart(layout.robot_start, selection);
     }
+    this.drawVolumes(layout, "task", selection);
 
     // The selected item's tie line and turning handle go on top of both layers.
     this.target = this.svg;
     objects.forEach((item) => this.drawObjectTie(item, selection));
+    layout.volumes.forEach((volume) => this.drawObjectTie(volume, selection));
     this.drawRotateHandle(layout, selection);
 
     if (previewLine) {
       this.drawPreviewLine(previewLine);
     }
+    if (previewBox) {
+      this.drawPreviewBox(previewBox);
+    }
+  }
+
+  // Draw one layer's volumes, and the objects they spawned, which can't be clicked.
+  drawVolumes(layout, part, selection) {
+    layout.spawned.filter((item) => item.part === part).forEach((item) => this.drawSpawned(item));
+    layout.volumes.filter((volume) => volume.part === part).forEach((volume) => this.drawVolume(volume, selection));
+  }
+
+  // Draw an object a volume spawned: a see-through outline, since it changes with the seed.
+  drawSpawned(item) {
+    const points = item.outline.map(([x, y]) => this.toScreen(x, y).join(","));
+    const taskClass = item.part === "task" ? " task-object" : "";
+    this.addElement("polygon", { points: points.join(" "), class: `spawned${taskClass}` });
+  }
+
+  // Draw a volume as a dashed box with its name in a corner.
+  // Only its edge and its name can be clicked, so the objects inside it can still be picked.
+  drawVolume(volume, selection) {
+    const points = volume.outline.map(([x, y]) => this.toScreen(x, y).join(",")).join(" ");
+    const handle = { "data-kind": "volume", "data-id": volume.id };
+    const selected = volume.id === selection ? " selected" : "";
+
+    this.addElement("polygon", { points, class: `volume${selected}` });
+    this.addElement("polygon", { points, class: "volume-edge", ...handle });
+
+    const [x, y] = this.toScreen(...topLeftCorner(volume.outline));
+    const label = this.addElement("text", { x: x + 4, y: y + 14, class: `volume-label${selected}`, ...handle });
+    label.textContent = volume.left_out ? `${volume.id} (${volume.left_out} didn't fit)` : volume.id;
+  }
+
+  // Draw the dashed box of a volume being dragged out, between two corners in world meters.
+  drawPreviewBox([start, end]) {
+    const [x1, y1] = this.toScreen(...start);
+    const [x2, y2] = this.toScreen(...end);
+    const box = { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+
+    this.addElement("rect", { ...box, class: "preview" });
   }
 
   // Draw grid lines every half meter, with stronger lines every meter.
@@ -212,14 +257,14 @@ export class PlanView {
     });
   }
 
-  // Draw a dashed line from an object to what it's anchored to: a spot on a wall, or the object it rests on.
+  // Draw a dashed line from an object (or a volume) to what it's anchored to: a spot on a wall, or the object it rests on.
   // The line is shown for the selected object only, so the view stays calm.
   drawObjectTie(item, selection) {
     if (!item.tie || item.id !== selection) {
       return;
     }
 
-    const [x1, y1] = this.toScreen(item.x, item.y);
+    const [x1, y1] = this.toScreen(...(item.x === undefined ? middleOf(item.outline) : [item.x, item.y]));
     const [x2, y2] = this.toScreen(...item.tie);
     this.addElement("line", { x1, y1, x2, y2, class: "object-tie" });
   }
@@ -339,6 +384,8 @@ export class PlanView {
     this.target.appendChild(element);
 
     return element;
+
+    return element;
   }
 }
 
@@ -369,4 +416,16 @@ function objectClasses(base, item, selection) {
 // Tell whether a grid line sits on a whole meter.
 function isWholeMeter(value) {
   return Math.abs(value - Math.round(value)) < 1e-6;
+}
+
+// Return the corner of an outline that's top-left on the screen: the smallest x, then the largest y.
+function topLeftCorner(outline) {
+  return outline.reduce((best, corner) => (corner[0] - corner[1] < best[0] - best[1] ? corner : best));
+}
+
+// Return the middle of an outline's corners.
+function middleOf(outline) {
+  const sum = outline.reduce(([x, y], corner) => [x + corner[0], y + corner[1]], [0, 0]);
+
+  return [sum[0] / outline.length, sum[1] / outline.length];
 }

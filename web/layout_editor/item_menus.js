@@ -1,7 +1,10 @@
 // The right-click menu and the properties box for items in the top view.
-// Right-clicking an item selects it and offers Properties and Delete.
-// Right-clicking empty space offers the create modes for walls, windows and doors in the environment layer.
-// Items outside the active layer can't be clicked at all (see view.js), so they get no menu.
+// Right-clicking an item selects it and offers Properties and Delete; an object with slots, like a table's top,
+// also offers to fill them with a volume, and a volume offers Reseed, which spawns something new.
+// Right-clicking empty space offers the create modes: walls, windows and doors in the environment layer,
+// and volumes in both. In a task's layer, the environment's objects are locked, but their slots can still
+// be filled with task volumes from the menu of the empty space over them, like eggs on a table.
+// Items outside the active layer can't be clicked at all (see view.js), so they get no menu of their own.
 // The editor also opens the properties box when an item is double-clicked.
 // These only work in select mode.
 
@@ -9,43 +12,107 @@ import { runAction, state } from "./editor_state.js";
 import { clearInvalid, closePopup, isPopupOpen, markInvalid, showMenu, showProperties, updateProperties } from "./popups.js";
 import { kindOf, propertiesTitle, propertyFields } from "./properties.js";
 
-// Connect the menus to the editor. The editor passes in how to find the item under the mouse,
+// Connect the menus to the editor. The editor passes in how to find the item and the world spot under the mouse,
 // how to switch modes, how to delete the selection and how to redraw.
-export function connectItemMenus(svg, { itemAt, setMode, deleteSelection, render }) {
+export function connectItemMenus(svg, { itemAt, worldAt, setMode, deleteSelection, render }) {
   svg.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     if (state.mode === "select") {
-      showItemMenu(event, itemAt, setMode, deleteSelection, render);
+      showItemMenu(event, { itemAt, worldAt, setMode, deleteSelection, render });
     }
   });
 }
 
 // Show the right menu for what's under the mouse.
-function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
+function showItemMenu(event, { itemAt, worldAt, setMode, deleteSelection, render }) {
   const item = itemAt(event.clientX, event.clientY);
   const [x, y] = [event.clientX, event.clientY];
+  const select = (id) => {
+    state.selection = id;
+    render();
+  };
 
-  // Empty space offers walls, windows and doors, which only the environment layer has.
   if (!item) {
+    const entries = [];
     if (state.layers.active === "environment") {
-      showMenu(x, y, [
+      entries.push(
         { label: "Wall", shortcut: "W", action: () => setMode("wall") },
         { label: "Window", shortcut: "N", action: () => setMode("window") },
         { label: "Door", shortcut: "D", action: () => setMode("door") },
-      ]);
+      );
+    } else {
+      // The environment's objects under the mouse, whose slots a task volume can fill.
+      for (const host of objectsAt(worldAt(event), "layout")) {
+        entries.push(...fillEntries(host, select, `${host.id}'s `));
+      }
     }
+    entries.push({ label: "Volume", shortcut: "V", action: () => setMode("volume") });
+    entries.push(...reseedEntries());
+    showMenu(x, y, entries);
     return;
   }
 
-  state.selection = item.id;
-  render();
+  select(item.id);
+  const entries = [{ label: "Properties", action: () => openProperties(item.id, x, y) }];
+  if (kindOf(state.layout, item.id) === "object") {
+    entries.push(...fillEntries(findItem(item.id), select, ""));
+  }
+  if (kindOf(state.layout, item.id) === "volume") {
+    entries.push(...reseedEntries());
+  }
 
   // The robot's start spot can't be deleted.
-  const entries = [{ label: "Properties", action: () => openProperties(item.id, x, y) }];
   if (item.id !== "robot") {
     entries.push({ label: "Delete", shortcut: "Del", action: deleteSelection });
   }
   showMenu(x, y, entries);
+}
+
+// Return menu entries that fill an object's slots with a volume, one per slot and one for all of them.
+// The new volume is selected. prefix names the object when it isn't the one clicked, like "table1's ".
+function fillEntries(host, select, prefix) {
+  const fill = (slot) => async () => {
+    const result = await runAction("fill_slot", { object: host.id, slot });
+    if (result) {
+      select(result.id);
+    }
+  };
+
+  const entries = host.slots.map((slot) => ({ label: `Fill ${prefix}${slot} with a volume`, action: fill(slot) }));
+  if (host.slots.length > 1) {
+    entries.push({ label: `Fill all of ${prefix}slots`, action: fill(host.slots) });
+  }
+
+  return entries;
+}
+
+// Return the Reseed entry when the active layer has volumes: a new seed makes them spawn something new.
+function reseedEntries() {
+  const part = state.layers.active === "task" ? "task" : "layout";
+  const hasVolumes = state.layout.volumes.some((volume) => volume.part === part);
+
+  return hasVolumes ? [{ label: "Reseed volumes", action: () => runAction("reseed") }] : [];
+}
+
+// Return the objects of a part ("layout" or "task") whose outline holds a world spot, the highest first.
+function objectsAt([x, y], part) {
+  return state.layout.objects
+    .filter((thing) => thing.part === part && thing.slots.length && holds(thing.outline, x, y))
+    .toSorted((first, second) => second.pose.z - first.pose.z);
+}
+
+// Tell whether a polygon, given by its corners, holds a point.
+function holds(corners, x, y) {
+  let inside = false;
+  for (let i = 0, j = corners.length - 1; i < corners.length; j = i++) {
+    const [xi, yi] = corners[i];
+    const [xj, yj] = corners[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
 }
 
 // Open the properties box for an item at a screen position.
@@ -59,7 +126,7 @@ export function openProperties(id, clientX, clientY) {
     if (name === "anchor_kind") {
       if ((await runAction("set_anchor", { id, kind: text })) === null) {
         markInvalid(input, state.lastError);
-        input.value = findObject(id).anchor_kind;
+        input.value = findItem(id).anchor_kind;
       } else {
         openProperties(id, clientX, clientY);
       }
@@ -81,9 +148,9 @@ export function openProperties(id, clientX, clientY) {
   });
 }
 
-// Find a shown object by id.
-function findObject(id) {
-  return state.layout.objects.find((item) => item.id === id);
+// Find a shown object or volume by id.
+function findItem(id) {
+  return [...state.layout.objects, ...state.layout.volumes].find((item) => item.id === id);
 }
 
 // Return the values to send for a changed field, or null when a setting isn't valid JSON.

@@ -161,7 +161,8 @@ def rotate_volume(stage: Stage, volume_id: str, rotation: float) -> Stage:
 def set_volume_properties(stage: Stage, catalog: PrefabCatalog, volume_id: str, values: dict) -> Stage:
     """Change a volume's anchor fields, size, and rules.
 
-    Anchor fields and width, depth and height are numbers. Prefabs is JSON like {"egg": 1, "mug": 2},
+    Anchor fields and width, depth and height are numbers; against a wall, the anchor's height is called bottom,
+    so it doesn't clash with the volume's own height. Prefabs is JSON like {"egg": 1, "mug": 2},
     count is JSON like [1, 3], spacing (the room kept between objects) is a number, and random_turn
     is true or false. Gap is the anchor's gap, like the room between a wall and the volume's back.
     A size field on a volume that fills its slot gives it its own size, starting from the slot's.
@@ -186,6 +187,8 @@ def set_volume_properties(stage: Stage, catalog: PrefabCatalog, volume_id: str, 
         numbers = read_numbers("volume", sizes, set(SIZE_FIELDS))
         rules["size"] = tuple(numbers.get(name, value) for name, value in zip(SIZE_FIELDS, current, strict=True))
 
+    if isinstance(volume.anchor, WallAnchor) and "bottom" in values:
+        values["height"] = values.pop("bottom")
     anchor = replace(volume.anchor, **read_numbers("volume", values, ANCHOR_FIELDS[type(volume.anchor)]))
     changed = replace(volume, anchor=anchor, **rules)
     check_volume(changed)

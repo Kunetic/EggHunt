@@ -200,3 +200,14 @@ def test_described_volumes_show_their_outline_and_what_they_spawned(stage, catal
     assert volume["tie"] == [2.0, 3.5] or volume["tie"] == (2.0, 3.5)
     assert [item["volume"] for item in described["spawned"]] == [volume_id, volume_id]
     assert described["seeds"] == {"layout": 0, "task": 0}
+
+
+def test_a_wall_volumes_bottom_and_height_are_set_apart(stage, catalog) -> None:
+    stage, volume_id = add_volume(stage, catalog, (0.5, 0.5), (1.5, 1.5), LAYOUT_PART)
+    stage = set_volume_anchor(stage, catalog, volume_id, "wall")
+    volume = find_volume(
+        set_volume_properties(stage, catalog, volume_id, {"bottom": "1.2", "height": "0.4"}), volume_id
+    )
+
+    assert volume.anchor.height == 1.2
+    assert volume.size[2] == 0.4

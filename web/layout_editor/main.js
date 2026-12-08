@@ -11,6 +11,8 @@
 //   Window and Door: click on a wall to put one there.
 //   Object: click to put down an object of the chosen prefab, in the active layer.
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
+//   Volume: drag out a box on the floor to make a volume in the active layer, then fill in its rules
+//           in its properties. A volume is moved by dragging its edge or its name.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
 // The Layer button (layers.js) picks what's edited: the environment, or one of its tasks.
@@ -19,7 +21,7 @@
 
 import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
-import { applyState, onActionDone, runAction, state } from "./editor_state.js";
+import { applyState, onActionDone, runAction, showStatus, state } from "./editor_state.js";
 import { connectEnvironmentMenu, showFileName } from "./environment_menu.js";
 import { connectLayers, showLayers, toggleLayer } from "./layers.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
@@ -30,9 +32,9 @@ const SNAP_PIXELS = 12; // How close the mouse must be to a node or wall to snap
 const DRAG_PIXELS = 4; // How far the mouse must move before a press counts as a drag.
 const DOUBLE_CLICK_MS = 400; // Two presses on the same item within this time open its properties.
 const ZOOM_STEP = 1.1;
-const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate"];
-const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
-const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
+const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate", "volume"];
+const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door", volume: "Volume" };
+const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door", v: "volume" };
 const STRUCTURE_MODES = ["wall", "window", "door"]; // Create modes for the environment layer only.
 
 const svg = document.getElementById("plan");
@@ -48,7 +50,7 @@ function render() {
   }
 
   const editingTask = state.layers.active === "task";
-  view.render(state.preview ?? state.layout, state.selection, previewLine(), editingTask);
+  view.render(state.preview ?? state.layout, state.selection, previewLine(), editingTask, previewBox());
 
   // The select button lights up in select mode; the Create button shows the active create mode.
   const creating = state.mode !== "select";
@@ -81,6 +83,16 @@ function previewLine() {
   }
 
   return state.chainStart ? [state.chainStart, state.cursor] : null;
+}
+
+// Return the two corners of the volume being dragged out, or null.
+function previewBox() {
+  const gesture = state.gesture;
+  if (state.mode !== "volume" || gesture?.type !== "create-press" || !gesture.moved || !state.cursor) {
+    return null;
+  }
+
+  return [gesture.startWorld, state.cursor];
 }
 
 // ---------- Modes and selection ----------
@@ -199,6 +211,8 @@ async function onPointerUp(event) {
     await finishDrag(gesture, world);
   } else if (gesture?.type === "create-press" && state.mode === "wall") {
     await finishWallPress(gesture, world);
+  } else if (gesture?.type === "create-press" && state.mode === "volume") {
+    await finishVolumePress(gesture, world);
   } else if (gesture?.type === "create-press" && !gesture.moved && state.mode === "object") {
     const params = { prefab: state.objectPrefab, point: world, snap_radius: snapRadius() };
     await runAction("add_object", params);
@@ -215,7 +229,7 @@ async function finishDrag(gesture, world) {
     await runAction("move_node", { node: id, point: world, snap_radius: snapRadius() });
   } else if (kind === "wall") {
     await runAction("move_wall", { wall: id, delta: dragDistance(gesture, world) });
-  } else if (kind === "object" || kind === "robot") {
+  } else if (kind === "object" || kind === "robot" || kind === "volume") {
     await runAction("move_item", { id, delta: dragDistance(gesture, world), snap_radius: snapRadius() });
   } else if (kind === "rotate" && id === "robot") {
     // Send the angle the preview shows; the server snaps and rounds it.
@@ -238,6 +252,21 @@ async function finishDrag(gesture, world) {
 // Return how far the mouse moved during a drag, in world meters.
 function dragDistance(gesture, world) {
   return [world[0] - gesture.startWorld[0], world[1] - gesture.startWorld[1]];
+}
+
+// In volume mode, a drag draws a volume on the floor between its two corners, then selects it.
+async function finishVolumePress(gesture, world) {
+  if (!gesture.moved) {
+    showStatus("Drag out a box to make a volume");
+    return;
+  }
+
+  const result = await runAction("add_volume", { start: gesture.startWorld, end: world });
+  if (result) {
+    setMode("select");
+    state.selection = result.id;
+    render();
+  }
 }
 
 // In wall mode, a drag draws one wall and a click starts or continues a chain of walls.
@@ -388,7 +417,7 @@ async function start() {
   svg.addEventListener("pointermove", onPointerMove);
   svg.addEventListener("pointerup", onPointerUp);
   svg.addEventListener("wheel", onWheel, { passive: false });
-  connectItemMenus(svg, { itemAt, setMode, deleteSelection, render });
+  connectItemMenus(svg, { itemAt, worldAt: (event) => view.eventToWorld(event), setMode, deleteSelection, render });
   connectEnvironmentMenu(() => {
     setMode("select");
     view.fit(state.layout);

@@ -6,7 +6,7 @@ const MIN_OPENING_WIDTH = 0.3; // Meters; only for the preview, the server has t
 
 // Return a copy of the layout with the dragged item moved to follow the mouse.
 // The item is a node, a wall, a door or window, one end of a door or window,
-// an object or the robot's start spot, or the rotate handle of one of those.
+// an object, a volume or the robot's start spot, or the rotate handle of one of those.
 // Objects resting on a dragged or turned object come along with it.
 export function previewLayout(layout, item, startWorld, cursor) {
   if (item.kind === "node" || item.kind === "wall") {
@@ -21,6 +21,14 @@ export function previewLayout(layout, item, startWorld, cursor) {
   if (item.kind === "object") {
     const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
     return changedObjects(layout, item.id, (thing) => shiftedObject(thing, deltaX, deltaY));
+  }
+
+  // A dragged volume shows only its box; what it spawns is worked out again when it's dropped.
+  if (item.kind === "volume") {
+    const [deltaX, deltaY] = [cursor[0] - startWorld[0], cursor[1] - startWorld[1]];
+    const volumes = layout.volumes.map((volume) => (volume.id === item.id ? shiftedVolume(volume, deltaX, deltaY) : volume));
+    const spawned = layout.spawned.filter((thing) => thing.volume !== item.id);
+    return { ...layout, volumes, spawned };
   }
 
   // The rotate handle turns the item so the handle points at the mouse.
@@ -93,6 +101,11 @@ function restingOn(objects, id) {
   }
 
   return resting;
+}
+
+// Return a volume shifted by a distance in meters.
+function shiftedVolume(volume, deltaX, deltaY) {
+  return { ...volume, outline: volume.outline.map(([x, y]) => [x + deltaX, y + deltaY]) };
 }
 
 // Return an object shifted by a distance in meters, outline and all.

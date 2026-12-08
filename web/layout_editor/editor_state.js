@@ -13,6 +13,7 @@ export const state = {
   file: null, // The open environment: its name (null until saved) and whether it has unsaved changes.
   layers: null, // The active layer ("environment" or "task"), the shown task, and the environment's tasks.
   run: null, // Whether tasks can be run here, and how the latest run is doing (see task_run.js).
+  seeds: null, // The seeds the environment's and the task's volumes are filled from.
   prefabs: [], // The prefabs new objects can be made from.
   objectPrefab: null, // The prefab placed in object mode.
   selection: null,
@@ -37,10 +38,18 @@ export function onActionDone(listener) {
 // The robot's start spot lives in the task, but the top view treats it like any other item,
 // so it's added to the layout here. Without a shown task there is no robot start to show.
 // The layout's objects are swapped for the server's description of every shown object, environment and task alike,
-// since only the server knows where each one ends up and how big it is.
+// since only the server knows where each one ends up and how big it is. Volumes, of both layers, and the objects
+// they spawned are added the same way.
 export function applyState(serverState) {
   const objects = serverState.objects.map(placedObject);
-  state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null, objects };
+  state.layout = {
+    ...serverState.layout,
+    robot_start: serverState.task?.robot_start ?? null,
+    objects,
+    volumes: serverState.volumes,
+    spawned: serverState.spawned,
+  };
+  state.seeds = serverState.seeds;
   state.file = serverState.file;
   state.layers = serverState.layers;
   state.run = serverState.run;

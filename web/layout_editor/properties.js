@@ -1,13 +1,14 @@
 // Describes which properties the properties box shows for each kind of item.
 // Only the labels and current values live here; the server decides what's allowed.
 
-// Return what kind of item an id belongs to: "robot", "node", "wall", "opening" or "object".
+// Return what kind of item an id belongs to: "robot", "node", "wall", "opening", "object" or "volume".
 export function kindOf(layout, id) {
   if (id === "robot") return layout.robot_start ? "robot" : null;
   if (layout.nodes.some((node) => node.id === id)) return "node";
   if (layout.walls.some((wall) => wall.id === id)) return "wall";
   if (layout.openings.some((opening) => opening.id === id)) return "opening";
   if (layout.objects.some((item) => item.id === id)) return "object";
+  if (layout.volumes.some((volume) => volume.id === id)) return "volume";
 
   return null;
 }
@@ -18,6 +19,10 @@ export function propertiesTitle(layout, id) {
   const kind = kindOf(layout, id);
   if (kind === "robot") return "Robot start";
   if (kind === "opening") return `${capitalize(findById(layout.openings, id).type)}: '${id}'`;
+  if (kind === "volume") {
+    const part = findById(layout.volumes, id).part === "task" ? " (task)" : "";
+    return `Volume: '${id}'${part}`;
+  }
   if (kind === "object") {
     const item = findById(layout.objects, id);
     const part = item.part === "task" ? " (task)" : "";
@@ -59,6 +64,10 @@ export function propertyFields(layout, id) {
     return objectFields(findById(layout.objects, id));
   }
 
+  if (kind === "volume") {
+    return volumeFields(findById(layout.volumes, id));
+  }
+
   const start = layout.robot_start;
   return [field("x", "X", start.x, "m"), field("y", "Y", start.y, "m"), field("rotation", "Rotation", start.rotation, "°")];
 }
@@ -85,6 +94,44 @@ function objectFields(item) {
 
   return [...fields, ...settings];
 }
+
+// Return a volume's fields: what it's attached to and where, its size, then the rules for filling it.
+// A volume that fills its slot shows the slot's size; changing it gives the volume its own size.
+// Prefabs and count are JSON, like {"egg": 1, "mug": 2} and [1, 3].
+function volumeFields(volume) {
+  const [width, depth, height] = volume.size ?? volume.slot_size;
+  const fields = [
+    { ...field("anchor_kind", "Attached to", volume.anchor_kind, ""), choices: ANCHOR_CHOICES },
+    ...anchorFields(volume.anchor_kind, volume.anchor).map(asBottom),
+    field("width", "Width", width, "m"),
+    field("depth", "Depth", depth, "m"),
+    field("height", "Height", height, "m"),
+    { ...field("prefabs", "Prefabs", formatChances(volume.prefabs), ""), text: true },
+    { ...field("count", "Count", formatSetting(volume.count), ""), text: true },
+    field("spacing", "Spacing", volume.spacing, "m"),
+    { ...field("random_turn", "Random turn", String(volume.random_turn), ""), choices: YES_NO },
+  ];
+  if (volume.left_out) {
+    fields.push(readOnly("left_out", "Didn't fit", `${volume.left_out} objects`));
+  }
+
+  return fields;
+}
+
+// Show prefab chances as JSON with a space after each colon and comma, like {"egg": 1, "mug": 2}.
+function formatChances(chances) {
+  return `{${Object.entries(chances).map(([name, chance]) => `${JSON.stringify(name)}: ${chance}`).join(", ")}}`;
+}
+
+// A wall anchor's height is how high the volume's bottom is; it's sent as "bottom", apart from the volume's height.
+function asBottom(item) {
+  return item.name === "height" ? field("bottom", "Bottom", item.value, "m") : item;
+}
+
+const YES_NO = [
+  ["true", "Yes"],
+  ["false", "No"],
+];
 
 // Return the fields of an object's anchor, which depend on what it's attached to.
 function anchorFields(kind, anchor) {

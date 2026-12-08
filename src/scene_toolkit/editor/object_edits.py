@@ -285,7 +285,8 @@ def describe_objects(stage: Stage, catalog: PrefabCatalog) -> list[dict]:
     """Return what the editor draws and shows for each object, in the order of all_objects.
 
     Each has its id, prefab, part (layout or task), anchor kind and fields, pose, its outline on the floor
-    as four corners, the spot it's tied to (or None), and its settings with their defaults filled in.
+    as four corners, the spot it's tied to (or None), its settings with their defaults filled in,
+    and the names of its slots, which volumes can fill.
     """
 
     poses = object_poses(stage, catalog)
@@ -312,6 +313,7 @@ def describe_objects(stage: Stage, catalog: PrefabCatalog) -> list[dict]:
                 "outline": outline,
                 "tie": anchor_target(stage, item, poses),
                 "params": {**catalog.default_params(item.prefab), **item.params},
+                "slots": sorted(info.slots),
             }
         )
 
