@@ -3,4 +3,5 @@
 from pathlib import Path
 
 PROJECT_FOLDER = Path(__file__).resolve().parents[2]
-PREFAB_FOLDER = PROJECT_FOLDER / "data" / "prefabs"
+DATA_FOLDER = PROJECT_FOLDER / "data"
+PREFAB_FOLDER = DATA_FOLDER / "prefabs"

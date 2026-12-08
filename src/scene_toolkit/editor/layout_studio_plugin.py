@@ -3,8 +3,9 @@
 This is a Studio plugin. When Studio asks for a model, it builds one from the file:
 a layout file gives the apartment with its objects. A task file gives whatever the project
 builds for its tasks, like a robot hunting eggs, so the project hands in a function for that.
-It asks Studio to watch every file the scene is made from,
-so saving one (by hand or from the layout editor) rebuilds the 3D scene.
+It asks Studio to watch every file the scene is made from, so saving one rebuilds the 3D scene.
+The layout editor points it at its preview file, which it rewrites after every edit.
+The watched files are asked for again on every rebuild, so switching between a layout and a task works.
 """
 
 from collections.abc import Callable

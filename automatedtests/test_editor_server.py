@@ -5,13 +5,16 @@ import shutil
 import threading
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from egghunt.task.task_scene import egghunt_catalog
+from scene_toolkit.editor.editor_files import EditorFolders
 from scene_toolkit.editor.editor_server import EditorServer
 from scene_toolkit.editor.editor_session import EditorSession
+from scene_toolkit.task.task_file import load_task, save_task
 
 PROJECT = Path(__file__).parent.parent
 DATA = PROJECT / "automatedtests" / "data"
@@ -21,10 +24,15 @@ DATA = PROJECT / "automatedtests" / "data"
 def base_url(request, tmp_path: Path):
     """Run an editor server on a free port with a copy of the test task, or of the test room only."""
 
-    shutil.copy(DATA / "test_room.json", tmp_path / "test_room.json")
-    shutil.copy(DATA / "test_task.json", tmp_path / "test_task.json")
-    path = tmp_path / ("test_task.json" if request.param == "task" else "test_room.json")
-    server = EditorServer(0, EditorSession(path), egghunt_catalog(), PROJECT / "web", "http://localhost:8080/")
+    folders = EditorFolders(tmp_path / "layouts", tmp_path / "tasks", tmp_path / "preview")
+    folders.layouts.mkdir()
+    folders.tasks.mkdir()
+    shutil.copy(DATA / "test_room.json", folders.layouts / "test_room.json")
+    task = load_task(DATA / "test_task.json")
+    save_task(replace(task, layout_path=folders.layouts / "test_room.json"), folders.tasks / "test_task.json")
+    path = folders.tasks / "test_task.json" if request.param == "task" else folders.layouts / "test_room.json"
+    session = EditorSession(folders, path)
+    server = EditorServer(0, session, egghunt_catalog(), PROJECT / "web", "http://localhost:8080/")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     yield f"http://localhost:{server.server_address[1]}"
@@ -143,3 +151,50 @@ def test_deleting_the_table_leaves_the_egg_on_the_floor(base_url: str) -> None:
     if body["task"]:
         egg = next(item for item in body["task"]["objects"] if item["id"] == "egg1")
         assert egg["anchor"] == {"x": 2.0, "y": 3.2, "rotation": 0}
+
+
+def get(url: str) -> dict:
+    """Send a GET request and return the JSON answer."""
+
+    with urllib.request.urlopen(url) as response:
+        return json.loads(response.read())
+
+
+def test_files_lists_layouts_and_tasks(base_url: str) -> None:
+    assert get(f"{base_url}/api/files") == {"layouts": ["test_room"], "tasks": ["test_task"]}
+
+
+def test_state_tells_the_open_file_and_unsaved_changes(base_url: str) -> None:
+    file = get(f"{base_url}/api/layout")["file"]
+    assert not file["unsaved"]
+    assert file["name"] in {"test_room", "test_task"}
+
+    _, body = post(f"{base_url}/api/add_wall", {"start": [1, 1], "end": [2, 1], "snap_radius": 0.15})
+    assert body["file"]["unsaved"]
+
+    status, body = post(f"{base_url}/api/save", {})
+    assert status == 200
+    assert not body["file"]["unsaved"]
+
+
+def test_new_layout_then_save_as(base_url: str) -> None:
+    _, body = post(f"{base_url}/api/new_layout", {})
+    assert body["file"] == {"kind": "layout", "name": None, "unsaved": True}
+    assert body["task"] is None
+
+    status, body = post(f"{base_url}/api/save", {})
+    assert status == 400
+    assert "Save as" in body["error"]
+
+    status, body = post(f"{base_url}/api/save_as", {"name": "fresh"})
+    assert status == 200
+    assert body["file"]["name"] == "fresh"
+    assert "fresh" in get(f"{base_url}/api/files")["layouts"]
+
+
+def test_open_loads_another_file(base_url: str) -> None:
+    status, body = post(f"{base_url}/api/open", {"kind": "task", "name": "test_task"})
+
+    assert status == 200
+    assert body["file"]["kind"] == "task"
+    assert body["task"]["robot_start"]["x"] == 1.5

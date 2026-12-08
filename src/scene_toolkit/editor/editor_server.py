@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from scene_toolkit.editor import object_edits
+from scene_toolkit.editor.editor_files import LAYOUT_KIND, TASK_KIND
 from scene_toolkit.editor.editor_session import Document, EditorSession
 from scene_toolkit.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
 from scene_toolkit.layout.layout_file import Layout, layout_to_dict
@@ -123,6 +124,36 @@ EDITS: dict[str, Edit] = {
 }
 
 
+# File actions work on the session itself, not on one document: (session, params) -> result for the editor.
+FileAction = Callable[[EditorSession, dict], dict]
+
+
+def no_result(action: Callable[[EditorSession, dict], None]) -> FileAction:
+    """Turn a file action that returns nothing into one that returns an empty result."""
+
+    def run(session: EditorSession, params: dict) -> dict:
+        action(session, params)
+        return {}
+
+    return run
+
+
+def renamed(session: EditorSession, params: dict) -> dict:
+    """Rename the open file; the tasks changed to use a renamed layout are returned, to tell the user."""
+
+    return {"changed_tasks": session.rename(params["name"])}
+
+
+FILE_ACTIONS: dict[str, FileAction] = {
+    "new_layout": no_result(lambda session, p: session.new_layout()),
+    "new_task": no_result(lambda session, p: session.new_task()),
+    "open": no_result(lambda session, p: session.open_named(p["kind"], p["name"])),
+    "save": no_result(lambda session, p: session.save()),
+    "save_as": no_result(lambda session, p: session.save_as(p["name"])),
+    "rename": renamed,
+}
+
+
 class EditorServer(HTTPServer):
     """The HTTP server, holding what every request needs."""
 
@@ -150,11 +181,14 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
             self.send_json(200, {"studio_url": self.server.studio_url})
         elif self.path == "/api/prefabs":
             self.send_json(200, {"prefabs": self.server.catalog.names()})
+        elif self.path == "/api/files":
+            folders = self.server.session.folders
+            self.send_json(200, {"layouts": folders.names(LAYOUT_KIND), "tasks": folders.names(TASK_KIND)})
         else:
             self.send_web_file()
 
     def do_POST(self) -> None:
-        """Apply undo, redo or an edit, and send back the new state."""
+        """Apply undo, redo, a file action or an edit, and send back the new state."""
 
         name = self.path.removeprefix("/api/")
         session = self.server.session
@@ -165,10 +199,30 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         elif name == "redo":
             session.redo()
             self.send_json(200, self.session_state())
+        elif name in FILE_ACTIONS:
+            self.apply_file_action(FILE_ACTIONS[name])
         elif name in EDITS:
             self.apply_edit(EDITS[name])
         else:
             self.send_json(404, {"error": f"Unknown action {name}"})
+
+    def read_params(self) -> dict:
+        """Read the request's JSON parameters."""
+
+        length = int(self.headers.get("Content-Length", 0))
+
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def apply_file_action(self, action: FileAction) -> None:
+        """Run a file action, like Save; a refused one sends the reason back with the unchanged state."""
+
+        try:
+            result = action(self.server.session, self.read_params())
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            self.send_json(400, {**self.session_state(), "error": str(error)})
+            return
+
+        self.send_json(200, {**self.session_state(), "result": result})
 
     def apply_edit(self, edit: Edit) -> None:
         """Run an edit on the current document, keep its anchors valid, and commit it.
@@ -176,8 +230,7 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         A refused edit leaves everything unchanged and sends the reason back.
         """
 
-        length = int(self.headers.get("Content-Length", 0))
-        params = json.loads(self.rfile.read(length) or b"{}")
+        params = self.read_params()
         before = self.server.session.document
         catalog = self.server.catalog
 
@@ -191,18 +244,24 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, {**self.session_state(), "result": result})
 
     def session_state(self) -> dict:
-        """Return the current layout and task, where their objects stand, and whether undo and redo are possible.
+        """Return the current layout and task, where their objects stand, the open file,
+        and whether undo and redo are possible.
 
-        The task is None when only a layout is open.
+        The task is None when only a layout is open. The file's name is None until it's saved.
         """
 
         session = self.server.session
-        task = task_to_dict(session.task, session.task_path) if session.task else None
+        task = task_to_dict(session.task, session.task_path or session.folders.preview_main) if session.task else None
 
         return {
             "layout": layout_to_dict(session.layout),
             "task": task,
             "objects": object_edits.describe_objects(session.document, self.server.catalog),
+            "file": {
+                "kind": session.kind,
+                "name": session.path.stem if session.path else None,
+                "unsaved": session.unsaved,
+            },
             "can_undo": session.can_undo,
             "can_redo": session.can_redo,
         }
