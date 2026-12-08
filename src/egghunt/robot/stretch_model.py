@@ -1,8 +1,8 @@
 """Finds the Stretch 3 robot model and places it in a scene.
 
 The robot comes from MuJoCo Menagerie, Google DeepMind's collection of robot models,
-with two changes: firmer fingertips (see firm_up_fingertips), and a small basket on the back of the base to carry
-an egg in (see egghunt.prefabs.robot_basket).
+with three changes: firmer fingertips (see firm_up_fingertips), the lift starting raised (see raise_lift_at_start),
+and a basket on the back of the base to carry the eggs in (see egghunt.prefabs.robot_basket).
 Menagerie is cloned outside this project. Set MENAGERIE_PATH to point at the clone;
 without it we look in ~/Projects/mujoco_menagerie.
 """
@@ -12,8 +12,10 @@ import os
 from pathlib import Path
 
 import mujoco
+import numpy as np
 
 from egghunt.prefabs.robot_basket import attach_robot_basket
+from egghunt.robot.stretch_geometry import START_LIFT
 from scene_toolkit.scene.rotations import yaw_to_quat
 from scene_toolkit.task.task_file import RobotStart
 
@@ -44,6 +46,7 @@ def attach_robot(scene: mujoco.MjSpec, robot_spec: mujoco.MjSpec, start: RobotSt
 
     copy_physics_options(robot_spec, scene)
     firm_up_fingertips(robot_spec)
+    raise_lift_at_start(robot_spec)
     attach_robot_basket(robot_spec)
     frame = scene.worldbody.add_frame(pos=[start.x, start.y, 0], quat=yaw_to_quat(math.radians(start.rotation)))
     frame.attach_body(robot_spec.body("base_link"), ROBOT_PREFIX, "")
@@ -62,6 +65,21 @@ def firm_up_fingertips(robot_spec: mujoco.MjSpec) -> None:
         joint = robot_spec.joint(name)
         joint.stiffness[0] = FINGERTIP_STIFFNESS
         joint.armature = FINGERTIP_ARMATURE
+
+
+def raise_lift_at_start(robot_spec: mujoco.MjSpec) -> None:
+    """Start the robot with its lift at START_LIFT instead of 0, keeping what every lift position means.
+
+    A joint starts at its reference position, where its body sits as placed in the model. So the lift's reference
+    goes to START_LIFT, and its body is placed as high as the lift is there: at any position, the lift stays at the
+    same height.
+    """
+
+    joint, body = robot_spec.joint("joint_lift"), robot_spec.body("link_lift")
+    shift = np.zeros(3)
+    mujoco.mju_rotVecQuat(shift, np.asarray(joint.axis) * START_LIFT, np.asarray(body.quat))
+    body.pos = np.asarray(body.pos) + shift
+    joint.ref = START_LIFT
 
 
 def copy_physics_options(robot_spec: mujoco.MjSpec, scene: mujoco.MjSpec) -> None:
