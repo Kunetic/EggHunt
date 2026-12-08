@@ -26,3 +26,14 @@ class PrefabLibrary:
                     return path
 
         raise ValueError(f"No prefab named '{name}'")
+
+    def names(self) -> list[str]:
+        """Return the names of all prefabs in the folders, sorted, each name once."""
+
+        names = set()
+        for folder in self.folders:
+            for prefab_folder in folder.glob("*"):
+                if any((prefab_folder / f"{prefab_folder.name}{suffix}").is_file() for suffix in PREFAB_SUFFIXES):
+                    names.add(prefab_folder.name)
+
+        return sorted(names)

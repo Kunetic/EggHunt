@@ -41,8 +41,9 @@ def place_egg_on_table(scene: mujoco.MjSpec, library: PrefabLibrary, egg_id: str
     distance = top.half_size[1] - EDGE_INSET
     surface = top.center[2] - top.half_size[2]
     x, y = top.center[0] - inward[0] * distance, top.center[1] - inward[1] * distance
-    position = (float(x), float(y), float(surface + EGG_RADIUS + DROP_HEIGHT))
+    base = (float(x), float(y), float(surface + DROP_HEIGHT))
+    position = (base[0], base[1], base[2] + EGG_RADIUS)
 
-    place_prefab(scene, load_prefab(library.find("egg")), egg_id, position, 0.0)
+    place_prefab(scene, load_prefab(library.find("egg")), egg_id, base, 0.0)
 
     return TableEgg(egg_id, position, inward)
