@@ -1,7 +1,8 @@
 """Finds the Stretch 3 robot model and places it in a scene.
 
 The robot comes from MuJoCo Menagerie, Google DeepMind's collection of robot models,
-with one change: firmer fingertips (see firm_up_fingertips).
+with two changes: firmer fingertips (see firm_up_fingertips), and a small basket on the back of the base to carry
+an egg in (see egghunt.prefabs.robot_basket).
 Menagerie is cloned outside this project. Set MENAGERIE_PATH to point at the clone;
 without it we look in ~/Projects/mujoco_menagerie.
 """
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import mujoco
 
+from egghunt.prefabs.robot_basket import attach_robot_basket
 from scene_toolkit.scene.rotations import yaw_to_quat
 from scene_toolkit.task.task_file import RobotStart
 
@@ -38,10 +40,11 @@ def find_stretch_xml() -> Path:
 
 
 def attach_robot(scene: mujoco.MjSpec, robot_spec: mujoco.MjSpec, start: RobotStart) -> None:
-    """Place the robot in the scene at its start position, with its physics settings."""
+    """Place the robot in the scene at its start position, with its physics settings and its basket."""
 
     copy_physics_options(robot_spec, scene)
     firm_up_fingertips(robot_spec)
+    attach_robot_basket(robot_spec)
     frame = scene.worldbody.add_frame(pos=[start.x, start.y, 0], quat=yaw_to_quat(math.radians(start.rotation)))
     frame.attach_body(robot_spec.body("base_link"), ROBOT_PREFIX, "")
 

@@ -2,7 +2,7 @@
 
 Usage: uv run python scripts/view_layout.py data/environments/test_room/tasks/test_task.json
 
-A task file shows its environment with the robot and the task's objects, like the basket and the eggs;
+A task file shows its environment with the robot and the task's objects, like the eggs;
 an environment folder (or its environment.json) shows only the apartment.
 Then open http://localhost:8080 in a browser.
 

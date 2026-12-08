@@ -17,7 +17,7 @@ def world_with_egg(position: tuple[float, float, float], holding: str | None = N
 
 
 def fetching_egg1() -> HuntMemory:
-    return HuntMemory(eggs_left=[], approaches={"egg1": (0.0, 1.0)}, basket_id="basket", egg_id="egg1")
+    return HuntMemory(eggs_left=[], approaches={"egg1": (0.0, 1.0)}, egg_id="egg1")
 
 
 def test_grip_check_tells_holding_from_empty() -> None:
@@ -29,7 +29,7 @@ def test_grip_check_tells_holding_from_empty() -> None:
 
 def test_egg_on_a_table_is_tried_again_from_its_own_side() -> None:
     memory = fetching_egg1()
-    memory.approach = (1.0, 0.0)  # As if the robot had turned toward the basket.
+    memory.approach = (1.0, 0.0)  # As if the robot had turned toward a door.
 
     assert CheckDroppedEgg().update(memory, world_with_egg(TABLE_TOP_EGG)) == "on_surface"
     assert memory.approach == (0.0, 1.0)
@@ -44,3 +44,8 @@ def test_egg_is_given_up_after_too_many_tries() -> None:
     outcomes = [CheckDroppedEgg().update(memory, world_with_egg(TABLE_TOP_EGG)) for _ in range(MAX_ATTEMPTS)]
 
     assert outcomes == ["on_surface"] * (MAX_ATTEMPTS - 1) + ["lost"]
+
+
+def test_egg_that_fell_into_the_robot_basket_counts_as_fetched() -> None:
+    # The robot stands at the origin with its basket's floor there too.
+    assert CheckDroppedEgg().update(fetching_egg1(), world_with_egg((0.0, 0.0, 0.03))) == "in_robot_basket"

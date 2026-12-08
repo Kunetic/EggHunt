@@ -17,7 +17,6 @@ class HuntMemory:
 
     eggs_left: list[str]  # Ids of the eggs still to fetch, in order.
     approaches: dict[str, tuple[float, float]]  # For each egg, the level direction to reach toward it.
-    basket_id: str
     drawers: dict[str, str] = field(default_factory=dict)  # For each egg in a drawer, the drawer's id.
     egg_id: str | None = None  # The egg being fetched.
     approach: tuple[float, float] = (1.0, 0.0)  # The level direction the arm reaches in, for the current target.
@@ -25,6 +24,7 @@ class HuntMemory:
     door_id: str | None = None  # The door being opened on the way, if any.
     approach_before_door: tuple[float, float] = (1.0, 0.0)  # The reach direction to go back to after the door.
     drawer_id: str | None = None  # The drawer the egg being fetched lies in, if any.
+    gave_up: bool = False  # Whether the robot gave up on an egg; the hunt fails once it has fetched the others.
     targets: dict[str, float] = field(default_factory=lambda: dict(STARTING_TARGETS))
     wheels: tuple[float, float] = (0.0, 0.0)  # Wanted left and right wheel speeds; reset to standing still every tick.
     sent_wheels: tuple[float, float] = (0.0, 0.0)  # The wheel speeds last sent to the robot.

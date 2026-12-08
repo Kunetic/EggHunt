@@ -37,7 +37,7 @@ def egghunt_scene_plugin(path: Path) -> LayoutScenePlugin:
 def build_task_view(task_path: Path) -> mujoco.MjSpec:
     """Build a task's scene to look at: the apartment, the task's objects and the robot.
 
-    Unlike the scene for a hunt, it doesn't need a basket, so a task still being made shows up too.
+    Unlike the scene for a hunt, it skips checking the task, so a task still being made shows up too.
     """
 
     layout, task = load_task_in_environment(task_path)

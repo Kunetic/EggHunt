@@ -14,8 +14,8 @@ def test_task_has_its_robot_start_and_objects() -> None:
     task = load_task(TEST_TASK)
 
     assert (task.robot_start.x, task.robot_start.y, task.robot_start.rotation) == (1.5, 1.5, 90)
-    assert [(item.id, item.prefab) for item in task.objects] == [("basket", "basket"), ("egg1", "egg")]
-    assert task.objects[1].anchor.object == "table1" and task.objects[1].anchor.slot == "top"
+    assert [(item.id, item.prefab) for item in task.objects] == [("egg1", "egg")]
+    assert task.objects[0].anchor.object == "table1" and task.objects[0].anchor.slot == "top"
 
 
 def test_saved_task_reads_back_the_same(tmp_path: Path) -> None:

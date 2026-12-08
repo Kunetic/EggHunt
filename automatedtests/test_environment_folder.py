@@ -43,4 +43,4 @@ def test_a_task_loads_with_its_environment() -> None:
     layout, task = load_task_in_environment(TEST_ROOM / "tasks" / "test_task.json")
 
     assert [item.id for item in layout.objects] == ["table1"]
-    assert task.objects[1].anchor.object == "table1"
+    assert task.objects[0].anchor.object == "table1"

@@ -1,7 +1,7 @@
 """Reads and writes task files.
 
 A task file describes what happens in an environment: where the robot starts,
-the objects the task adds, like eggs on a table or a basket on the floor, and volumes the task fills
+the objects the task adds, like eggs on a table or a mug on the floor, and volumes the task fills
 with objects by chance, like eggs hidden around the room, with the seed that picks them.
 Task objects use the same format as the environment's objects, and may be anchored to its
 walls and objects. What the objects mean (which ones are eggs) is up to the project using them.

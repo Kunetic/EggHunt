@@ -1,4 +1,4 @@
-"""Tests for building a task's scene: the apartment plus the robot, the basket and the eggs."""
+"""Tests for building a task's scene: the apartment plus the robot and the eggs."""
 
 import shutil
 from dataclasses import replace
@@ -58,11 +58,10 @@ def test_robot_stands_at_its_start_and_stays_upright(model: mujoco.MjModel) -> N
     assert -0.05 < base[2] < 0.2
 
 
-def test_basket_and_egg_are_placed(task_scene: TaskScene, model: mujoco.MjModel) -> None:
+def test_egg_is_placed(task_scene: TaskScene, model: mujoco.MjModel) -> None:
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
 
-    assert data.body(task_scene.basket.id).xpos[:2] == pytest.approx((3.3, 0.8))
     assert [egg.egg_id for egg in task_scene.eggs] == ["egg1"]
     assert data.body("egg1").xpos == pytest.approx(task_scene.eggs[0].position)
 

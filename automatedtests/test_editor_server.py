@@ -143,7 +143,7 @@ def test_new_objects_go_in_the_active_layer(task_url: str) -> None:
 
     assert status == 200
     assert body["result"]["id"] == "egg2"
-    assert [item["id"] for item in body["task"]["objects"]] == ["basket", "egg1", "egg2"]
+    assert [item["id"] for item in body["task"]["objects"]] == ["egg1", "egg2"]
 
     post(f"{task_url}/api/set_layer", {"layer": "environment"})
     _, body = post(f"{task_url}/api/add_object", {"prefab": "cabinet", "point": [1.0, 4.7], "snap_radius": RADIUS})

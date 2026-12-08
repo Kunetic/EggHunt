@@ -9,6 +9,7 @@ import math
 import mujoco
 import numpy as np
 
+from egghunt.prefabs.robot_basket import BODY_NAME as ROBOT_BASKET
 from egghunt.robot.stretch_model import FINGERTIP_BODIES, ROBOT_PREFIX
 from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState, DrawerState, ObjectState, RobotState, WorldState
@@ -140,6 +141,7 @@ def read_robot_state(data: mujoco.MjData, holding: str | None) -> RobotState:
         gripper=float(data.joint(f"{ROBOT_PREFIX}joint_gripper_slide").qpos[0]),
         grasp_point=tuple(float(value) for value in data.body(f"{ROBOT_PREFIX}link_grasp_center").xpos),
         holding=holding,
+        basket_floor=tuple(float(value) for value in data.body(f"{ROBOT_PREFIX}{ROBOT_BASKET}").xpos),
     )
 
 

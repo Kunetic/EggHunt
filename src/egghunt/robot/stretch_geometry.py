@@ -4,6 +4,8 @@ The arm reaches out sideways, to the robot's right (its -y side).
 Measured in the simulation with the wrist straight (yaw and pitch 0).
 """
 
+import math
+
 ARM_SIDE_REACH = 0.417  # Meters sideways from the base's center to the grasp point, arm pulled in.
 ARM_FORWARD_OFFSET = -0.022  # Meters along the robot's forward direction from the base's center to the arm.
 GRASP_ABOVE_LIFT = 0.105  # Meters from the lift's target to the grasp point's height; the lift sags a little.
@@ -37,7 +39,15 @@ WRIST_DOWN = {"wrist_yaw": 0.0, "wrist_pitch": -1.57, "wrist_roll": 0.0}
 # a drawer handle's bar. Along the arm, past the grasp point, the gripper's body sticks out about 4.5 cm,
 # and the wrist about 5 cm, 6 to 11 cm above the grasp point.
 WRIST_TURNED = {"wrist_yaw": 1.57, "wrist_pitch": 0.0, "wrist_roll": -1.57}
+# Folded back over the robot's own basket, on the back of the base, and tilted down. Turning between this and
+# WRIST_STOWED, the gripper passes the mast: it does so tilted (WRIST_TILTED_STOWED), since level its fingertips hit it.
+WRIST_OVER_BASKET = {"wrist_yaw": 4.3, "wrist_pitch": -0.67, "wrist_roll": 0.0}
+OVER_BASKET_HEADING = math.radians(156.5)  # Which way the gripper points then, from the robot's heading.
+WRIST_TILTED_STOWED = {**WRIST_STOWED, "wrist_pitch": WRIST_OVER_BASKET["wrist_pitch"]}
 GRIPPER_OPENED = {"gripper": GRIPPER_OPEN}
+# Open just wide enough to let go of an egg: the pads about 7 cm apart. Opened all the way at once, the springy pads
+# fling the egg they let go of, and they swing out about 12 cm to either side.
+GRIPPER_AJAR = {"gripper": 0.01}
 GRIPPER_CLOSED_POSE = {"gripper": GRIPPER_CLOSED}
 # Where the joints stand when the robot is placed; the hunt glides them from there.
 STARTING_TARGETS = {"lift": 0.0, "arm": 0.0, **WRIST_STRAIGHT, **GRIPPER_OPENED}

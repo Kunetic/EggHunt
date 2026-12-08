@@ -1,4 +1,4 @@
-"""Shows the Stretch fetching the eggs of a task and dropping them in the basket, in MuJoCo's viewer.
+"""Shows the Stretch fetching the eggs of a task and collecting them in its basket, in MuJoCo's viewer.
 
 Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json [--seed N]
 
@@ -21,12 +21,13 @@ import mujoco
 import mujoco.viewer
 import numpy as np
 
-from egghunt.prefabs.basket import is_inside_basket
+from egghunt.prefabs.robot_basket import is_inside_robot_basket
 from egghunt.robot.control_loop import CONTROL_RATE, run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
 from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
+from egghunt.world.sim_reader import read_robot_state
 from scene_toolkit.scene.door_latches import find_door_latches, update_latches
 from scene_toolkit.spawning.filling import describe_left_out
 
@@ -54,7 +55,7 @@ def main() -> None:
         print(describe_left_out(task_scene.left_out))
     model = task_scene.spec.compile()
     data = mujoco.MjData(model)
-    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
+    hunt = make_egg_hunt(task_scene.eggs)
     tracked = task_scene.tracked()
 
     threads_before = set(threading.enumerate())
@@ -127,10 +128,13 @@ def follow_lift(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[
 
 
 def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> None:
-    """Print how the hunt went and how many eggs ended up in the basket."""
+    """Print how the hunt went and how many eggs ended up in the robot's basket."""
 
-    basket = task_scene.basket
-    in_basket = sum(is_inside_basket(tuple(data.body(egg.egg_id).xpos), basket) for egg in task_scene.eggs)
+    robot = read_robot_state(data, holding=None)
+    in_basket = sum(
+        is_inside_robot_basket(tuple(data.body(egg.egg_id).xpos), robot.basket_floor, robot.yaw)
+        for egg in task_scene.eggs
+    )
     outcome = f"failed in state '{hunt.failed_in}'" if hunt.failed else "finished"
     print(f"Hunt {outcome} after {data.time:.1f} s; {in_basket} of {len(task_scene.eggs)} eggs in the basket.")
 

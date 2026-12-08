@@ -43,7 +43,7 @@ def catalog():
 
 @pytest.fixture
 def document() -> Stage:
-    """The test room with its table, and the test task with a basket and an egg on the table."""
+    """The test room with its table, and the test task with an egg on the table."""
 
     return Stage(
         load_layout(DATA / "test_room" / "environment.json"), load_task(DATA / "test_room" / "tasks" / "test_task.json")
@@ -54,6 +54,13 @@ def as_document(stage: Stage) -> Document:
     """Turn a stage into an environment document whose one task is the stage's task."""
 
     return Document(stage.layout, {"hunt": stage.task} if stage.task else {})
+
+
+def with_basket_on_the_floor(stage: Stage) -> Stage:
+    """Add a basket to the stage's task, standing on the floor at (3.3, 0.8)."""
+
+    basket = PlacedObject("basket", "basket", FloorAnchor(3.3, 0.8, 0))
+    return replace(stage, task=replace(stage.task, objects=[*stage.task.objects, basket]))
 
 
 def test_table_moves_by_whole_grid_steps(document, catalog) -> None:
@@ -104,7 +111,7 @@ def test_new_object_gets_a_fresh_id_in_its_part(document, catalog) -> None:
 
 def test_layout_objects_do_not_land_on_task_objects(document, catalog) -> None:
     # The basket is a task object, so a mug put in the layout above it stands on the floor.
-    new, mug_id = add_object(document, catalog, "mug", (3.3, 0.8), RADIUS, "layout")
+    new, mug_id = add_object(with_basket_on_the_floor(document), catalog, "mug", (3.3, 0.8), RADIUS, "layout")
 
     assert find_object(new, mug_id).anchor == FloorAnchor(3.3, 0.8, 0)
 
@@ -128,7 +135,7 @@ def test_the_slot_property_moves_an_object_into_another_slot_keeping_its_turn(do
     document = replace(
         document,
         layout=replace(document.layout, objects=[*document.layout.objects, cabinet]),
-        task=replace(document.task, objects=[document.task.objects[0], egg]),
+        task=replace(document.task, objects=[egg]),
     )
 
     new = set_object_properties(document, catalog, "egg1", {"slot": "drawer_2"})
@@ -140,7 +147,7 @@ def test_an_unknown_slot_or_an_object_on_the_floor_is_refused(document, catalog)
     with pytest.raises(ValueError, match="table1 has no slot drawer_1; it has top"):
         set_object_properties(document, catalog, "egg1", {"slot": "drawer_1"})
     with pytest.raises(ValueError, match="Only something resting on an object"):
-        set_object_properties(document, catalog, "basket", {"slot": "top"})
+        set_object_properties(with_basket_on_the_floor(document), catalog, "basket", {"slot": "top"})
 
 
 def test_unknown_settings_and_fields_are_refused(document, catalog) -> None:
@@ -158,7 +165,7 @@ def test_settings_that_do_not_build_are_refused(document, catalog) -> None:
 def test_deleting_the_table_puts_the_egg_on_the_floor_where_it_was(document, catalog) -> None:
     new = keep_anchors(as_document(document), as_document(delete_object(document, "table1")), catalog)
 
-    assert new.tasks["hunt"].objects[1].anchor == FloorAnchor(2.0, 3.2, 0)
+    assert new.tasks["hunt"].objects[0].anchor == FloorAnchor(2.0, 3.2, 0)
 
 
 def test_splitting_a_wall_moves_its_cabinet_to_the_new_wall(document, catalog) -> None:

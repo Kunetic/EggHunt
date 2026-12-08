@@ -1,18 +1,15 @@
-"""Builds the basket the robot drops the eggs into: an open box standing on the floor.
+"""Builds a basket: an open box standing on the floor, built from a bottom and four thin sides.
 
-The basket is fixed in place for now. It's built from a bottom and four thin sides.
-It also tells whether a point, like an egg's middle, lies inside the basket.
+It's just something to place in a room; the robot collects the eggs in its own basket (see robot_basket).
 """
 
 import math
 
 import mujoco
 
-from scene_toolkit.prefabs.prefab_loader import PlacedPrefab
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.wall_geometry import Box
 
-BASKET_PREFAB = "basket"  # The prefab a task uses for the basket.
 INNER_SIZE = 0.30  # Meters across the inside, both ways.
 HEIGHT = 0.15  # Meters from the floor to the rim.
 SIDE_THICKNESS = 0.01
@@ -35,15 +32,3 @@ def build_basket() -> mujoco.MjSpec:
         add_box(body, f"side_{index}", side, BASKET_COLOR)
 
     return spec
-
-
-def is_inside_basket(point: tuple[float, float, float], basket: PlacedPrefab) -> bool:
-    """Tell whether a point lies inside a placed basket, below its rim."""
-
-    # Turn the point into the basket's own directions.
-    angle = basket.yaw
-    delta_x, delta_y = point[0] - basket.position[0], point[1] - basket.position[1]
-    local_x = delta_x * math.cos(angle) + delta_y * math.sin(angle)
-    local_y = -delta_x * math.sin(angle) + delta_y * math.cos(angle)
-
-    return max(abs(local_x), abs(local_y)) < INNER_SIZE / 2 and point[2] < HEIGHT

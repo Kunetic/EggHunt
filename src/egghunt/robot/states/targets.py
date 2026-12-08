@@ -4,8 +4,10 @@ States take these instead of fixed numbers, because targets like an egg's positi
 are only known while the robot runs.
 """
 
+import math
 from collections.abc import Callable
 
+from egghunt.prefabs.robot_basket import DROP_SPOTS, is_inside_robot_basket, to_world
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.stretch_geometry import ARM_MAX, ARM_SIDE_REACH, GRASP_ABOVE_LIFT
 from egghunt.world.world_state import WorldState
@@ -27,12 +29,6 @@ def egg_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, f
     """The position of the egg being fetched."""
 
     return world.find(memory.egg_id).position
-
-
-def basket_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
-    """The position of the basket, on the floor at its middle."""
-
-    return world.find(memory.basket_id).position
 
 
 def lever_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
@@ -69,6 +65,36 @@ def furniture_face(memory: HuntMemory, world: WorldState) -> tuple[float, float,
     """Where the middle of the top edge of the drawer's front is when the drawer is shut."""
 
     return world.find_drawer(memory.drawer_id).shut(drawer_front(memory, world))
+
+
+def drop_spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """The spot in the robot's basket, on its floor, to set the memory's egg down at: the one furthest from the
+    eggs already in the basket."""
+
+    robot = world.robot
+    others = [
+        world.find(egg_id).position
+        for egg_id in memory.approaches
+        if egg_id != memory.egg_id
+        and is_inside_robot_basket(world.find(egg_id).position, robot.basket_floor, robot.yaw)
+    ]
+    spots = [to_world(spot, robot.basket_floor, robot.yaw) for spot in DROP_SPOTS]
+
+    def room(spot: tuple[float, float, float]) -> float:
+        return min((math.dist(spot[:2], egg[:2]) for egg in others), default=0.0)
+
+    return max(spots, key=room)
+
+
+def lowering_held_egg_to(height: NumberFn) -> NumberFn:
+    """The grasp point's height that brings the middle of the egg in the hand to a height,
+    measured from where the egg and the grasp point are now."""
+
+    def grasp_height(memory: HuntMemory, world: WorldState) -> float:
+        egg_height = world.find(memory.egg_id).position[2]
+        return world.robot.grasp_point[2] + height(memory, world) - egg_height
+
+    return grasp_height
 
 
 def highest(*heights: NumberFn) -> NumberFn:

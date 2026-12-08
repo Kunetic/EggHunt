@@ -23,6 +23,7 @@ class RobotState:
     gripper: float  # How far the gripper is open.
     grasp_point: tuple[float, float, float]  # The spot between the gripper's fingertips.
     holding: str | None = None  # The id of the object between the fingertips, or None when the hand is empty.
+    basket_floor: tuple[float, float, float] = (0.0, 0.0, 0.0)  # Middle of the underside of the robot basket's floor.
 
 
 @dataclass(frozen=True)

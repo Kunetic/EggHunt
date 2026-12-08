@@ -95,7 +95,7 @@ def test_a_volume_cant_go_in_a_slot_its_object_lacks(stage, catalog) -> None:
 
 def test_the_environment_cant_fill_a_tasks_objects(stage, catalog) -> None:
     with pytest.raises(ValueError, match="environment's objects"):
-        fill_slot(stage, catalog, "basket", "top", LAYOUT_PART)
+        fill_slot(stage, catalog, "egg1", "top", LAYOUT_PART)
 
 
 def test_moving_a_floor_volume_shifts_it_by_grid_steps(stage, catalog) -> None:

@@ -7,15 +7,6 @@
   },
   "objects": [
     {
-      "id": "basket",
-      "prefab": "basket",
-      "anchor": {
-        "x": 3.3,
-        "y": 0.8,
-        "rotation": 0
-      }
-    },
-    {
       "id": "egg1",
       "prefab": "egg",
       "anchor": {
