@@ -1,6 +1,6 @@
 // Draws a layout in top view as SVG, and handles panning and zooming.
-// Items outside the active layer are locked: they can't be clicked. While the environment is edited,
-// the shown task's objects and the robot's start are also faded, so it's clear they're only shown.
+// Items outside the active layer are faded and locked: they're shown, but can't be clicked.
+// So while a task is edited the environment is faded, and while the environment is edited the task is.
 // World coordinates are meters with y pointing up.
 // Screen coordinates are pixels inside the SVG with y pointing down.
 
@@ -303,12 +303,9 @@ export class PlanView {
     this.addElement("line", { x1, y1, x2, y2, class: "preview" });
   }
 
-  // Add the layer classes to an item's classes: "locked" when it's outside the active layer,
-  // and also "faded" for a task's items while the environment is edited.
+  // Add the layer classes to an item's classes: "faded locked" when it's outside the active layer.
   layered(base, inTask) {
-    if (inTask === this.editingTask) return base;
-
-    return inTask ? `${base} faded locked` : `${base} locked`;
+    return inTask === this.editingTask ? base : `${base} faded locked`;
   }
 
   // Create an SVG element with the given attributes and add it to the drawing.

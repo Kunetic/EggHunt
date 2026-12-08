@@ -1,7 +1,7 @@
 // The Layer button in the toolbar, and its menu of layers.
 // An environment is edited in layers: the environment itself (walls, doors, windows, furniture)
 // and, on top of it, a task (the robot's start and the task's objects). One task is shown at a time.
-// Only the active layer can be edited; the other one is drawn, but locked (and faded when it's the task).
+// Only the active layer can be edited; the other one is drawn faded, and locked.
 //
 //   ✓ Task: test_task          ▸     clicking the row edits the task; ▸ opens the task menu
 //     Environment: test_room • ▸     clicking the row edits the environment; ▸ opens the environment menu
