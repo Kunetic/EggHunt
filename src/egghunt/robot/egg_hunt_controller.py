@@ -159,12 +159,14 @@ def hunt_flow() -> Flow:
         "lower_to_egg": (MoveLift(height_above(egg_position, 0.0)), {"done": "grip_egg"}),
         "grip_egg": (SetPose(GRIPPER_CLOSED_POSE, GRIP_SECONDS), {"done": "check_grip"}),
         "check_grip": (CheckGrip(), {"holding": "lift_egg", "empty": "egg_dropped"}),
-        # Lift the egg, pull it in and fold it in over the base; if it slips out, hand over to egg_dropped.
+        # Lift the egg, then pull it in while folding it in over the base; if it slips out, hand over to egg_dropped.
         **carrying(
             {
-                "lift_egg": (MoveLift(height_above(egg_position, PICK_UP_HEIGHT)), {"done": "retract_with_egg"}),
-                "retract_with_egg": (MoveArm(retracted), {"done": "stow_with_egg"}),
-                "stow_with_egg": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "tilt_held_egg"}),
+                "lift_egg": (MoveLift(height_above(egg_position, PICK_UP_HEIGHT)), {"done": "stow_with_egg"}),
+                "stow_with_egg": (
+                    Together(MoveArm(retracted), SetPose(WRIST_STOWED, WRIST_SECONDS)),
+                    {"done": "tilt_held_egg"},
+                ),
             }
         ),
         # Set it down in the robot's basket, and go on with the next egg.
@@ -321,17 +323,14 @@ def fetching_from_drawer() -> Flow:
                     down(height_above(drawer_front, EGG_RADIUS + DRAWER_CLEARANCE)),
                     {"done": "pull_egg_in"},
                 ),
-                # Pull the arm in, straighten the hand, rise to driving height and fold the egg in over the base.
-                "pull_egg_in": (MoveArm(retracted), {"done": "straighten_with_drawer_egg"}),
-                "straighten_with_drawer_egg": (
-                    SetPose(WRIST_STRAIGHT, WRIST_SECONDS),
-                    {"done": "rise_with_drawer_egg"},
+                # Pull the arm in, then rise to driving height while folding the egg in over the base.
+                "pull_egg_in": (MoveArm(retracted), {"done": "stow_drawer_egg"}),
+                "stow_drawer_egg": (
+                    Together(
+                        MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))), SetPose(WRIST_STOWED, WRIST_SECONDS)
+                    ),
+                    {"done": "drawer_tilt_held_egg"},
                 ),
-                "rise_with_drawer_egg": (
-                    MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))),
-                    {"done": "stow_drawer_egg"},
-                ),
-                "stow_drawer_egg": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "drawer_tilt_held_egg"}),
             }
         ),
         # Set the egg down in the robot's basket before shutting the drawer, so the hand is free to push.
