@@ -44,7 +44,7 @@ def test_wall_side_must_be_left_or_right() -> None:
 
 
 def test_layout_refuses_objects_anchored_to_missing_things() -> None:
-    layout = load_layout(DATA / "test_room.json")
+    layout = load_layout(DATA / "test_room" / "environment.json")
     on_missing_wall = PlacedObject("cabinet1", "cabinet", WallAnchor("w99", "left", 1.0))
     on_itself = PlacedObject("mug1", "mug", ObjectAnchor("mug1", 0, 0, 0))
 
@@ -55,8 +55,8 @@ def test_layout_refuses_objects_anchored_to_missing_things() -> None:
 
 
 def test_task_objects_may_use_layout_objects_but_not_their_ids() -> None:
-    task = load_task(DATA / "test_task.json")
-    layout = load_layout(task.layout_path)
+    task = load_task(DATA / "test_room" / "tasks" / "test_task.json")
+    layout = load_layout(DATA / "test_room" / "environment.json")
     check_task(task, layout)  # The egg lies on the layout's table.
 
     clash = PlacedObject("table1", "egg", FloorAnchor(0, 0, 0))

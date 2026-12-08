@@ -7,7 +7,7 @@ import pytest
 from scene_toolkit.task.task_edits import move_task_item, rotate_task_item, set_task_properties
 from scene_toolkit.task.task_file import load_task
 
-TEST_TASK = Path(__file__).parent / "data" / "test_task.json"
+TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 
 
 @pytest.fixture

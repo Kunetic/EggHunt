@@ -2,7 +2,7 @@
 
 It serves the editor's web files and answers the editor's requests.
 The browser sends one request per finished action, such as "add a wall from here to there".
-The server applies it to the editor session and sends the whole new layout (and task) back,
+The server applies it to the editor session and sends the whole new environment (and shown task) back,
 with where every object ended up, since only Python knows the prefabs' shapes.
 All geometry rules live in Python; the browser only draws and sends actions.
 """
@@ -15,8 +15,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from scene_toolkit.editor import object_edits
-from scene_toolkit.editor.editor_files import LAYOUT_KIND, TASK_KIND
-from scene_toolkit.editor.editor_session import Document, EditorSession
+from scene_toolkit.editor.editor_session import ENVIRONMENT_LAYER, TASK_LAYER, EditorSession
+from scene_toolkit.editor.object_edits import Stage
 from scene_toolkit.layout.item_edits import add_opening, delete_item, move_opening, resize_opening
 from scene_toolkit.layout.layout_file import Layout, layout_to_dict
 from scene_toolkit.layout.property_edits import set_properties
@@ -25,64 +25,83 @@ from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.task.task_edits import TASK_ITEM_IDS, move_task_item, rotate_task_item, set_task_properties
 from scene_toolkit.task.task_file import Task, task_to_dict
 
-# Each edit takes the current document, the request's parameters and the prefab catalog,
-# and returns the new document plus any extra result the editor needs.
-Edit = Callable[[Document, dict, PrefabCatalog], tuple[Document, dict]]
+# Each edit takes the stage (the environment with the shown task), the request's parameters,
+# the prefab catalog and the active layer, and returns the new stage plus any extra result the editor needs.
+# Edits only change the active layer: the environment's walls and furniture, or the shown task's objects.
+Edit = Callable[[Stage, dict, PrefabCatalog, str], tuple[Stage, dict]]
 
-# A change of one item, whichever kind it is: (document, params, catalog) -> document.
-ItemChange = Callable[[Document, dict, PrefabCatalog], Document]
+# A change of one object: (stage, params, catalog) -> stage.
+ObjectChange = Callable[[Stage, dict, PrefabCatalog], Stage]
+
+LOCKED_ENVIRONMENT = "The environment is locked while editing a task; switch to the Environment layer"
+LOCKED_TASK = "The task is locked while editing the environment; switch to the task's layer"
 
 
 def layout_edit(change: Callable[[Layout, dict], Layout]) -> Edit:
-    """Turn a change of the layout into an edit of the document."""
+    """Turn a change of the layout, like moving a wall, into an edit; it's refused in a task's layer."""
 
-    return lambda document, params, catalog: (replace(document, layout=change(document.layout, params)), {})
+    def edit(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+        check_layer(layer, ENVIRONMENT_LAYER)
+        return replace(stage, layout=change(stage.layout, params)), {}
+
+    return edit
 
 
 def item_edit(
     change_layout: Callable[[Layout, dict], Layout] | None,
-    change_object: ItemChange,
+    change_object: ObjectChange,
     change_task: Callable[[Task, dict], Task],
 ) -> Edit:
     """Make an edit of one item by id, sent to the right place by what the id belongs to.
 
     The robot's start changes in the task, an object wherever it lives, and anything else in the layout.
     Without a layout change, ids of walls and such are refused as unknown objects.
+    Items outside the active layer are refused.
     """
 
-    def edit(document: Document, params: dict, catalog: PrefabCatalog) -> tuple[Document, dict]:
+    def edit(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
         item_id = params["id"]
         if item_id in TASK_ITEM_IDS:
-            if document.task is None:
-                raise ValueError("Open a task file to edit the robot's start")
-            return replace(document, task=change_task(document.task, params)), {}
+            if stage.task is None:
+                raise ValueError("Pick a task to edit the robot's start")
+            check_layer(layer, TASK_LAYER)
+            return replace(stage, task=change_task(stage.task, params)), {}
 
-        if object_edits.object_part(document, item_id) or change_layout is None:
-            return change_object(document, params, catalog), {}
+        part = object_edits.object_part(stage, item_id)
+        if part or change_layout is None:
+            check_layer(layer, TASK_LAYER if part == object_edits.TASK_PART else ENVIRONMENT_LAYER)
+            return change_object(stage, params, catalog), {}
 
-        return replace(document, layout=change_layout(document.layout, params)), {}
+        check_layer(layer, ENVIRONMENT_LAYER)
+        return replace(stage, layout=change_layout(stage.layout, params)), {}
 
     return edit
 
 
-def edit_add_wall(document: Document, params: dict, catalog: PrefabCatalog) -> tuple[Document, dict]:
+def check_layer(layer: str, needed: str) -> None:
+    """Refuse an edit of a layer that isn't the active one."""
+
+    if layer != needed:
+        raise ValueError(LOCKED_ENVIRONMENT if needed == ENVIRONMENT_LAYER else LOCKED_TASK)
+
+
+def edit_add_wall(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
     """Add a wall; the end node is returned so the editor can keep drawing from it."""
 
-    layout, end_node = add_wall(document.layout, tuple(params["start"]), tuple(params["end"]), params["snap_radius"])
+    check_layer(layer, ENVIRONMENT_LAYER)
+    layout, end_node = add_wall(stage.layout, tuple(params["start"]), tuple(params["end"]), params["snap_radius"])
 
-    return replace(document, layout=layout), {"end_node": end_node}
+    return replace(stage, layout=layout), {"end_node": end_node}
 
 
-def edit_add_object(document: Document, params: dict, catalog: PrefabCatalog) -> tuple[Document, dict]:
-    """Put down a new object in the layout or the task; its id is returned so the editor can select it."""
+def edit_add_object(stage: Stage, params: dict, catalog: PrefabCatalog, layer: str) -> tuple[Stage, dict]:
+    """Put down a new object in the active layer; its id is returned so the editor can select it."""
 
+    part = object_edits.TASK_PART if layer == TASK_LAYER else object_edits.LAYOUT_PART
     point = tuple(params["point"])
-    part = params.get("part", object_edits.LAYOUT_PART)
-    document, object_id = object_edits.add_object(
-        document, catalog, params["prefab"], point, params["snap_radius"], part
-    )
+    stage, object_id = object_edits.add_object(stage, catalog, params["prefab"], point, params["snap_radius"], part)
 
-    return document, {"id": object_id}
+    return stage, {"id": object_id}
 
 
 def refuse_deleting_task_item(task: Task, params: dict) -> Task:
@@ -101,35 +120,35 @@ EDITS: dict[str, Edit] = {
     "add_object": edit_add_object,
     "move_item": item_edit(
         None,
-        lambda document, p, catalog: object_edits.move_object(
-            document, catalog, p["id"], tuple(p["delta"]), p.get("snap_radius", 0.0)
+        lambda stage, p, catalog: object_edits.move_object(
+            stage, catalog, p["id"], tuple(p["delta"]), p.get("snap_radius", 0.0)
         ),
         lambda task, p: move_task_item(task, p["id"], *p["delta"]),
     ),
     "rotate_item": item_edit(
         None,
-        lambda document, p, catalog: object_edits.rotate_object(document, p["id"], p["rotation"]),
+        lambda stage, p, catalog: object_edits.rotate_object(stage, p["id"], p["rotation"]),
         lambda task, p: rotate_task_item(task, p["id"], p["rotation"]),
     ),
     "set_properties": item_edit(
         lambda layout, p: set_properties(layout, p["id"], p["values"]),
-        lambda document, p, catalog: object_edits.set_object_properties(document, catalog, p["id"], p["values"]),
+        lambda stage, p, catalog: object_edits.set_object_properties(stage, catalog, p["id"], p["values"]),
         lambda task, p: set_task_properties(task, p["id"], p["values"]),
     ),
     "delete": item_edit(
         lambda layout, p: delete_item(layout, p["id"]),
-        lambda document, p, catalog: object_edits.delete_object(document, p["id"]),
+        lambda stage, p, catalog: object_edits.delete_object(stage, p["id"]),
         refuse_deleting_task_item,
     ),
 }
 
 
-# File actions work on the session itself, not on one document: (session, params) -> result for the editor.
-FileAction = Callable[[EditorSession, dict], dict]
+# Session actions work on the session itself: files, layers and tasks. (session, params) -> result for the editor.
+SessionAction = Callable[[EditorSession, dict], dict]
 
 
-def no_result(action: Callable[[EditorSession, dict], None]) -> FileAction:
-    """Turn a file action that returns nothing into one that returns an empty result."""
+def no_result(action: Callable[[EditorSession, dict], None]) -> SessionAction:
+    """Turn a session action that returns nothing into one that returns an empty result."""
 
     def run(session: EditorSession, params: dict) -> dict:
         action(session, params)
@@ -138,19 +157,17 @@ def no_result(action: Callable[[EditorSession, dict], None]) -> FileAction:
     return run
 
 
-def renamed(session: EditorSession, params: dict) -> dict:
-    """Rename the open file; the tasks changed to use a renamed layout are returned, to tell the user."""
-
-    return {"changed_tasks": session.rename(params["name"])}
-
-
-FILE_ACTIONS: dict[str, FileAction] = {
-    "new_layout": no_result(lambda session, p: session.new_layout()),
-    "new_task": no_result(lambda session, p: session.new_task()),
-    "open": no_result(lambda session, p: session.open_named(p["kind"], p["name"])),
+SESSION_ACTIONS: dict[str, SessionAction] = {
+    "new_environment": no_result(lambda session, p: session.new_environment()),
+    "open": no_result(lambda session, p: session.open_named(p["name"])),
     "save": no_result(lambda session, p: session.save()),
     "save_as": no_result(lambda session, p: session.save_as(p["name"])),
-    "rename": renamed,
+    "rename": no_result(lambda session, p: session.rename(p["name"])),
+    "show_task": no_result(lambda session, p: session.show_task(p["name"])),
+    "set_layer": no_result(lambda session, p: session.set_layer(p["layer"])),
+    "new_task": no_result(lambda session, p: session.new_task(p["name"])),
+    "rename_task": no_result(lambda session, p: session.rename_task(p["name"], p["new_name"])),
+    "delete_task": no_result(lambda session, p: session.delete_task(p["name"])),
 }
 
 
@@ -182,13 +199,12 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         elif self.path == "/api/prefabs":
             self.send_json(200, {"prefabs": self.server.catalog.names()})
         elif self.path == "/api/files":
-            folders = self.server.session.folders
-            self.send_json(200, {"layouts": folders.names(LAYOUT_KIND), "tasks": folders.names(TASK_KIND)})
+            self.send_json(200, {"environments": self.server.session.folders.environment_names()})
         else:
             self.send_web_file()
 
     def do_POST(self) -> None:
-        """Apply undo, redo, a file action or an edit, and send back the new state."""
+        """Apply undo, redo, a session action or an edit, and send back the new state."""
 
         name = self.path.removeprefix("/api/")
         session = self.server.session
@@ -199,8 +215,8 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         elif name == "redo":
             session.redo()
             self.send_json(200, self.session_state())
-        elif name in FILE_ACTIONS:
-            self.apply_file_action(FILE_ACTIONS[name])
+        elif name in SESSION_ACTIONS:
+            self.apply_session_action(SESSION_ACTIONS[name])
         elif name in EDITS:
             self.apply_edit(EDITS[name])
         else:
@@ -213,8 +229,8 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
 
         return json.loads(self.rfile.read(length) or b"{}")
 
-    def apply_file_action(self, action: FileAction) -> None:
-        """Run a file action, like Save; a refused one sends the reason back with the unchanged state."""
+    def apply_session_action(self, action: SessionAction) -> None:
+        """Run a session action, like Save or New task; a refused one sends the reason back with the unchanged state."""
 
         try:
             result = action(self.server.session, self.read_params())
@@ -225,18 +241,20 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, {**self.session_state(), "result": result})
 
     def apply_edit(self, edit: Edit) -> None:
-        """Run an edit on the current document, keep its anchors valid, and commit it.
+        """Run an edit on the stage of the active layer, keep every anchor valid, and commit it.
 
         A refused edit leaves everything unchanged and sends the reason back.
         """
 
         params = self.read_params()
-        before = self.server.session.document
+        session = self.server.session
+        before = session.document
         catalog = self.server.catalog
 
         try:
-            document, result = edit(before, params, catalog)
-            self.server.session.commit(object_edits.keep_anchors(before, document, catalog))
+            stage, result = edit(object_edits.stage_of(before, session.shown_task), params, catalog, session.layer)
+            after = object_edits.with_stage(before, session.shown_task, stage)
+            session.commit(object_edits.keep_anchors(before, after, catalog))
         except (ValueError, KeyError, TypeError) as error:
             self.send_json(400, {**self.session_state(), "error": str(error)})
             return
@@ -244,24 +262,27 @@ class EditorRequestHandler(BaseHTTPRequestHandler):
         self.send_json(200, {**self.session_state(), "result": result})
 
     def session_state(self) -> dict:
-        """Return the current layout and task, where their objects stand, the open file,
-        and whether undo and redo are possible.
+        """Return the environment's layout, the shown task, where their objects stand, the layers,
+        the open environment, and whether undo and redo are possible.
 
-        The task is None when only a layout is open. The file's name is None until it's saved.
+        The task is None when no task is shown. The environment's name is None until it's saved.
+        Broken tasks couldn't be read or don't fit the environment; they're listed with the reason.
         """
 
         session = self.server.session
-        task = task_to_dict(session.task, session.task_path or session.folders.preview_main) if session.task else None
+        stage = object_edits.stage_of(session.document, session.shown_task)
 
         return {
             "layout": layout_to_dict(session.layout),
-            "task": task,
-            "objects": object_edits.describe_objects(session.document, self.server.catalog),
-            "file": {
-                "kind": session.kind,
-                "name": session.path.stem if session.path else None,
-                "unsaved": session.unsaved,
+            "task": task_to_dict(session.task) if session.task else None,
+            "objects": object_edits.describe_objects(stage, self.server.catalog),
+            "layers": {
+                "active": session.layer,
+                "task": session.shown_task,
+                "tasks": list(session.document.tasks),
+                "broken_tasks": session.broken_tasks,
             },
+            "file": {"name": session.name, "unsaved": session.unsaved},
             "can_undo": session.can_undo,
             "can_redo": session.can_redo,
         }

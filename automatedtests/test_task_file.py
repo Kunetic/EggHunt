@@ -3,31 +3,32 @@
 import json
 from pathlib import Path
 
-from scene_toolkit.task.task_file import is_task_file, load_task, save_task
+import pytest
 
-DATA = Path(__file__).parent / "data"
+from scene_toolkit.task.task_file import TASK_VERSION, load_task, save_task
+
+TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 
 
-def test_task_points_to_its_layout() -> None:
-    task = load_task(DATA / "test_task.json")
+def test_task_has_its_robot_start_and_objects() -> None:
+    task = load_task(TEST_TASK)
 
-    assert task.layout_path == (DATA / "test_room.json").resolve()
+    assert (task.robot_start.x, task.robot_start.y, task.robot_start.rotation) == (1.5, 1.5, 90)
     assert [(item.id, item.prefab) for item in task.objects] == [("basket", "basket"), ("egg1", "egg")]
     assert task.objects[1].anchor.object == "table1" and task.objects[1].anchor.slot == "top"
 
 
-def test_only_task_files_count_as_tasks() -> None:
-    assert is_task_file(DATA / "test_task.json")
-    assert not is_task_file(DATA / "test_room.json")
+def test_saved_task_reads_back_the_same(tmp_path: Path) -> None:
+    task = load_task(TEST_TASK)
+    save_task(task, tmp_path / "copy.json")
+
+    assert load_task(tmp_path / "copy.json") == task
+    assert "layout" not in json.loads((tmp_path / "copy.json").read_text())
 
 
-def test_saved_task_keeps_the_layout_path_relative(tmp_path: Path) -> None:
-    task = load_task(DATA / "test_task.json")
-    folder = tmp_path / "tasks"
-    folder.mkdir()
+def test_older_task_versions_are_refused(tmp_path: Path) -> None:
+    data = json.loads(TEST_TASK.read_text())
+    (tmp_path / "old.json").write_text(json.dumps({**data, "version": TASK_VERSION - 1}))
 
-    save_task(task, folder / "copy.json")
-
-    saved = json.loads((folder / "copy.json").read_text())
-    assert not Path(saved["layout"]).is_absolute()
-    assert load_task(folder / "copy.json").layout_path == task.layout_path
+    with pytest.raises(ValueError, match="expected task version"):
+        load_task(tmp_path / "old.json")

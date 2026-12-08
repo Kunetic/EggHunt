@@ -9,7 +9,7 @@ from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.scene.scene_builder import WALL_GROUP, build_scene
 
-TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
 
 
 @pytest.fixture(scope="module")

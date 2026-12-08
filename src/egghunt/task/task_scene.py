@@ -13,12 +13,13 @@ from egghunt.prefabs.basket import BASKET_PREFAB
 from egghunt.project_folders import PREFAB_FOLDER
 from egghunt.robot.stretch_model import attach_robot, find_stretch_xml
 from egghunt.task.egg_reach import EggTarget, find_egg_targets
-from scene_toolkit.layout.layout_file import Layout, load_layout
+from scene_toolkit.environment.environment_folder import load_task_in_environment
+from scene_toolkit.layout.layout_file import Layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.prefabs.prefab_loader import PlacedPrefab
 from scene_toolkit.scene.scene_builder import build_scene
-from scene_toolkit.task.task_file import Task, check_task, load_task
+from scene_toolkit.task.task_file import Task, check_task
 
 
 @dataclass(frozen=True)
@@ -43,12 +44,12 @@ def egghunt_catalog() -> PrefabCatalog:
 
 
 def load_task_scene(task_path: Path) -> TaskScene:
-    """Read a task file and its layout, and build the task's scene with the Stretch from Menagerie."""
+    """Read a task file and its environment's layout, and build the task's scene with the Stretch from Menagerie."""
 
-    task = load_task(task_path)
+    layout, task = load_task_in_environment(task_path)
     robot_spec = mujoco.MjSpec.from_file(str(find_stretch_xml()))
 
-    return build_task_scene(task, load_layout(task.layout_path), robot_spec, egghunt_catalog())
+    return build_task_scene(task, layout, robot_spec, egghunt_catalog())
 
 
 def build_task_scene(task: Task, layout: Layout, robot_spec: mujoco.MjSpec, catalog: PrefabCatalog) -> TaskScene:

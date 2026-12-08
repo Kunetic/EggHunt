@@ -1,68 +1,43 @@
-"""The files the layout editor works with: where layouts and tasks are kept, and where its preview goes.
+"""Where the layout editor finds environments and writes its preview, and what a new environment holds.
 
 The editor works on a preview copy, so the real files only change on Save.
 The project says which folders to use, so the editor isn't tied to one project's folder layout.
-Files are picked by name, like "kitchen", and kept as <folder>/<name>.json.
 """
 
-import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
+from scene_toolkit.environment.environment_folder import NAME_PATTERN, check_name, is_environment
 from scene_toolkit.layout.layout_file import Layout, Node, Wall
-from scene_toolkit.task.task_file import load_task, save_task
 
-LAYOUT_KIND = "layout"
-TASK_KIND = "task"
-
-# File names may hold letters, digits, dashes and underscores, so they work everywhere.
-NAME_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
-
-# A new layout starts as one empty room of this size, in meters, with walls like these.
+# A new environment starts as one empty room of this size, in meters, with walls like these.
 NEW_ROOM_SIZE = (4.0, 5.0)
 NEW_WALL_THICKNESS = 0.1
 NEW_WALL_HEIGHT = 2.5
 
+PREVIEW_TASK = "preview"  # The name the shown task gets in the preview environment.
+
 
 @dataclass(frozen=True)
 class EditorFolders:
-    """Where layout files and task files are kept, and where the editor writes its preview."""
+    """Where environment folders are kept, and the folder the editor writes its preview environment to."""
 
-    layouts: Path
-    tasks: Path
+    environments: Path
     preview: Path
 
-    def folder_for(self, kind: str) -> Path:
-        """Return the folder for layout or task files."""
+    def environment_folder(self, name: str) -> Path:
+        """Return where the environment with this name is kept; refuse names that aren't plain."""
 
-        return {LAYOUT_KIND: self.layouts, TASK_KIND: self.tasks}[kind]
+        return (self.environments / check_name(name)).resolve()
 
-    def path_for(self, kind: str, name: str) -> Path:
-        """Return where a layout or task file with this name is kept; refuse names that aren't plain."""
+    def environment_names(self) -> list[str]:
+        """Return the names of the environments, sorted."""
 
-        if not NAME_PATTERN.fullmatch(name):
-            raise ValueError("A name may only use letters, digits, - and _")
+        folders = self.environments.glob("*/")
 
-        return (self.folder_for(kind) / f"{name}.json").resolve()
-
-    @property
-    def preview_main(self) -> Path:
-        """The preview of the open file: a task, or a layout when only a layout is open."""
-
-        return self.preview / "preview.json"
-
-    @property
-    def preview_layout(self) -> Path:
-        """The preview of the open task's layout."""
-
-        return self.preview / "preview_layout.json"
-
-    def names(self, kind: str) -> list[str]:
-        """Return the names of the layout or task files, sorted; files with other names are left out."""
-
-        paths = self.folder_for(kind).glob("*.json")
-
-        return sorted(path.stem for path in paths if NAME_PATTERN.fullmatch(path.stem))
+        return sorted(
+            folder.name for folder in folders if NAME_PATTERN.fullmatch(folder.name) and is_environment(folder)
+        )
 
 
 def new_room() -> Layout:
@@ -77,21 +52,3 @@ def new_room() -> Layout:
     ]
 
     return Layout(nodes=nodes, walls=walls, openings=[], objects=[])
-
-
-def point_tasks_to(folders: EditorFolders, old_layout: Path, new_layout: Path) -> list[str]:
-    """Make every task file that uses a layout use it at its new path; return the names of the changed tasks."""
-
-    changed = []
-    for name in folders.names(TASK_KIND):
-        path = folders.path_for(TASK_KIND, name)
-        try:
-            task = load_task(path)
-        except (OSError, ValueError, KeyError, TypeError):
-            continue  # A task file that can't be read is left alone.
-
-        if task.layout_path == old_layout.resolve():
-            save_task(replace(task, layout_path=new_layout.resolve()), path)
-            changed.append(name)
-
-    return changed

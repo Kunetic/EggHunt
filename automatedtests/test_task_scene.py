@@ -8,7 +8,7 @@ import pytest
 from egghunt.robot.stretch_model import find_stretch_xml
 from egghunt.task.task_scene import TaskScene, load_task_scene
 
-TEST_TASK = Path(__file__).parent / "data" / "test_task.json"
+TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 
 
 @pytest.fixture(scope="module")

@@ -7,7 +7,7 @@ import pytest
 from scene_toolkit.layout.layout_file import check_layout, load_layout
 from scene_toolkit.layout.property_edits import set_properties
 
-TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
 
 
 @pytest.fixture

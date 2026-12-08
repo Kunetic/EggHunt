@@ -1,6 +1,6 @@
 """Shows the Stretch fetching the eggs of a task and dropping them in the basket, in MuJoCo's viewer.
 
-Usage: uv run python scripts/run_egg_hunt.py data/tasks/test_task.json
+Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json
 
 The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom,
 and drag with the right mouse button to shift the view (it keeps following from there).
@@ -40,7 +40,7 @@ def main() -> None:
     """Build the task's scene, then run the hunt in the viewer at real-time speed."""
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("task", type=Path, help="Path to a task JSON file.")
+    parser.add_argument("task", type=Path, help="Path to a task file, in an environment's tasks/ folder.")
     args = parser.parse_args()
 
     task_scene = load_task_scene(args.task)

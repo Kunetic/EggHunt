@@ -7,7 +7,7 @@ import pytest
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.layout.snapping import snap_angle, snap_point
 
-TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
 RADIUS = 0.15
 
 

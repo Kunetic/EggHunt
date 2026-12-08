@@ -1,9 +1,9 @@
-"""Opens a layout or task file in MuJoCo Studio and rebuilds the 3D scene whenever a file is saved.
+"""Opens an environment or one of its tasks in MuJoCo Studio and rebuilds the 3D scene whenever a file is saved.
 
-Usage: uv run python scripts/view_layout.py data/tasks/test_task.json
+Usage: uv run python scripts/view_layout.py data/environments/test_room/tasks/test_task.json
 
-A task file shows its apartment with the robot, the basket and the eggs;
-a layout file shows only the apartment.
+A task file shows its environment with the robot and the task's objects, like the basket and the eggs;
+an environment folder (or its environment.json) shows only the apartment.
 Then open http://localhost:8080 in a browser.
 
 Studio shows the scene in a browser by default, because its own window crashes
@@ -24,7 +24,7 @@ def main() -> None:
     """Start Studio with the layout plugin and live reloading turned on."""
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("file", type=Path, help="Path to a task or layout JSON file.")
+    parser.add_argument("file", type=Path, help="A task file, or an environment folder or its environment.json.")
     parser.add_argument("--gfx", default="web", choices=viewer_protocol.GFX_MODES, help="Studio graphics mode.")
     args = parser.parse_args()
 

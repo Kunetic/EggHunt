@@ -1,88 +1,105 @@
-"""Tests for the editing session: committing to the preview, undo and redo, and the file actions."""
+"""Tests for the editing session: environments with task layers, the preview, undo and the file actions."""
 
-import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from scene_toolkit.editor.editor_files import EditorFolders
+from scene_toolkit.editor.editor_files import PREVIEW_TASK, EditorFolders
 from scene_toolkit.editor.editor_session import Document, EditorSession
+from scene_toolkit.environment.environment_folder import environment_file, task_file, task_names
 from scene_toolkit.layout.layout_file import Layout, load_layout
 from scene_toolkit.layout.wall_edits import add_wall
 from scene_toolkit.task.task_edits import move_task_item
-from scene_toolkit.task.task_file import load_task, save_task
+from scene_toolkit.task.task_file import load_task
 
 DATA = Path(__file__).parent / "data"
 
 
 @pytest.fixture
 def folders(tmp_path: Path) -> EditorFolders:
-    """Folders with a copy of the test room and of the test task that uses it."""
+    """An environments folder with a copy of the test room and its task."""
 
-    folders = EditorFolders(tmp_path / "layouts", tmp_path / "tasks", tmp_path / "preview")
-    folders.layouts.mkdir()
-    folders.tasks.mkdir()
-    shutil.copy(DATA / "test_room.json", folders.layouts / "room.json")
-    task = load_task(DATA / "test_task.json")
-    save_task(replace(task, layout_path=folders.layouts / "room.json"), folders.tasks / "hunt.json")
+    folders = EditorFolders(tmp_path / "environments", tmp_path / "preview")
+    shutil.copytree(DATA / "test_room", folders.environments / "room")
 
     return folders
 
 
 @pytest.fixture
 def session(folders: EditorFolders) -> EditorSession:
-    return EditorSession(folders, folders.layouts / "room.json")
+    return EditorSession(folders, folders.environments / "room")
 
 
 @pytest.fixture
 def task_session(folders: EditorFolders) -> EditorSession:
-    return EditorSession(folders, folders.tasks / "hunt.json")
+    """A session opened on the test task, so it shows and edits that task."""
+
+    return EditorSession(folders, folders.environments / "room" / "tasks" / "test_task.json")
 
 
 def add_test_wall(session: EditorSession) -> None:
     """Commit one extra wall."""
 
     layout, _ = add_wall(session.layout, (1.0, 1.0), (2.0, 1.0), 0.15)
-    session.commit(Document(layout, session.task))
+    session.commit(replace(session.document, layout=layout))
 
 
-def test_commit_writes_the_preview_but_not_the_file(session: EditorSession) -> None:
+def room_walls(session: EditorSession) -> int:
+    """Return how many walls the saved environment file has."""
+
+    return len(load_layout(environment_file(session.folder)).walls)
+
+
+def test_opening_an_environment_loads_all_its_tasks(session: EditorSession) -> None:
+    assert list(session.document.tasks) == ["test_task"]
+    assert session.shown_task is None and session.layer == "environment"
+
+
+def test_opening_a_task_file_shows_and_edits_that_task(task_session: EditorSession) -> None:
+    assert task_session.shown_task == "test_task"
+    assert task_session.editing_task == "test_task"
+    assert task_session.task.robot_start.x == 1.5
+
+
+def test_commit_writes_the_preview_but_not_the_files(session: EditorSession) -> None:
     add_test_wall(session)
 
-    assert len(load_layout(session.folders.preview_main).walls) == 5
-    assert len(load_layout(session.layout_path).walls) == 4
+    assert len(load_layout(environment_file(session.folders.preview)).walls) == 5
+    assert room_walls(session) == 4
     assert session.unsaved
 
 
-def test_save_writes_the_file(session: EditorSession) -> None:
-    add_test_wall(session)
-    session.save()
+def test_preview_holds_the_shown_task_only(session: EditorSession) -> None:
+    preview_task = task_file(session.folders.preview, PREVIEW_TASK)
+    assert not preview_task.exists()
 
-    assert len(load_layout(session.layout_path).walls) == 5
-    assert not session.unsaved
+    session.show_task("test_task")
+    assert load_task(preview_task) == session.task
+
+    session.show_task(None)
+    assert not preview_task.exists()
+
+
+def test_save_writes_the_environment_and_its_tasks(task_session: EditorSession) -> None:
+    add_test_wall(task_session)
+    moved = move_task_item(task_session.task, "robot", 1.0, 0.0)
+    task_session.commit(task_session.document.with_task("test_task", moved))
+    task_session.save()
+
+    assert room_walls(task_session) == 5
+    assert load_task(task_file(task_session.folder, "test_task")).robot_start.x == 2.5
+    assert not task_session.unsaved
 
 
 def test_undoing_back_to_the_saved_version_counts_as_saved(session: EditorSession) -> None:
     add_test_wall(session)
     session.undo()
 
-    assert len(load_layout(session.folders.preview_main).walls) == 4
     assert not session.unsaved
-
     session.redo()
-    assert len(session.layout.walls) == 5
     assert session.unsaved
-
-
-def test_new_edit_after_undo_drops_the_undone_version(session: EditorSession) -> None:
-    add_test_wall(session)
-    session.undo()
-    add_test_wall(session)
-
-    assert not session.can_redo
-    assert len(session.history) == 2
 
 
 def test_broken_layout_is_refused(session: EditorSession) -> None:
@@ -94,107 +111,114 @@ def test_broken_layout_is_refused(session: EditorSession) -> None:
     )
 
     with pytest.raises(ValueError):
-        session.commit(Document(broken, None))
+        session.commit(replace(session.document, layout=broken))
 
     assert not session.can_undo
 
 
-def test_task_file_opens_its_layout_too(task_session: EditorSession) -> None:
-    assert task_session.layout_path.name == "room.json"
-    assert len(task_session.layout.walls) == 4
-    assert task_session.task.robot_start.x == 1.5
+def test_an_edit_that_breaks_a_task_is_refused(session: EditorSession) -> None:
+    # Removing the table by hand, without the anchor upkeep, leaves the egg resting on nothing.
+    layout = replace(session.layout, objects=[])
+
+    with pytest.raises(ValueError, match="Task test_task"):
+        session.commit(Document(layout, session.document.tasks))
 
 
-def test_task_preview_points_to_the_layout_preview(task_session: EditorSession) -> None:
-    add_test_wall(task_session)
+def test_new_task_is_shown_and_edited_and_saved_on_save(session: EditorSession) -> None:
+    session.new_task("fresh")
 
-    preview = load_task(task_session.folders.preview_main)
-    assert preview.layout_path == task_session.folders.preview_layout
-    assert len(load_layout(preview.layout_path).walls) == 5
+    assert session.editing_task == "fresh"
+    assert (session.task.robot_start.x, session.task.robot_start.y) == (2.0, 2.5)
+    assert task_names(session.folder) == ["test_task"]
 
-
-def test_saving_a_task_writes_the_task_and_its_layout(task_session: EditorSession) -> None:
-    add_test_wall(task_session)
-    moved = move_task_item(task_session.task, "robot", 1.0, 0.0)
-    task_session.commit(Document(task_session.layout, moved))
-    task_session.save()
-
-    assert load_task(task_session.task_path).robot_start.x == 2.5
-    assert load_task(task_session.task_path).layout_path.name == "room.json"
-    assert len(load_layout(task_session.layout_path).walls) == 5
+    session.save()
+    assert task_names(session.folder) == ["fresh", "test_task"]
 
 
-def test_new_layout_is_one_unsaved_room(session: EditorSession) -> None:
-    add_test_wall(session)
-    session.new_layout()
+def test_new_task_can_be_undone(session: EditorSession) -> None:
+    session.new_task("fresh")
+    session.undo()
 
-    assert len(session.layout.walls) == 4
-    assert session.path is None and session.unsaved
-    assert not session.can_undo
+    assert "fresh" not in session.document.tasks
+    assert session.shown_task is None and session.layer == "environment"
+
+
+def test_task_names_must_be_free_and_plain(session: EditorSession) -> None:
+    with pytest.raises(ValueError, match="already a task"):
+        session.new_task("test_task")
+    with pytest.raises(ValueError, match="only use letters"):
+        session.new_task("a task")
+
+
+def test_renamed_and_deleted_tasks_change_files_on_save(session: EditorSession) -> None:
+    session.show_task("test_task")
+    session.rename_task("test_task", "easter")
+    assert session.shown_task == "easter"
+
+    session.new_task("spare")
+    session.delete_task("spare")
+    session.save()
+
+    assert task_names(session.folder) == ["easter"]
+
+
+def test_task_layer_needs_a_shown_task(session: EditorSession) -> None:
+    with pytest.raises(ValueError, match="Pick a task"):
+        session.set_layer("task")
+
+    session.show_task("test_task")
+    session.set_layer("environment")
+    assert session.editing_task is None and session.task is not None
+
+
+def test_broken_task_is_listed_and_the_rest_opens(folders: EditorFolders) -> None:
+    task_file(folders.environments / "room", "broken").write_text('{"version": 1}')
+
+    session = EditorSession(folders, folders.environments / "room")
+
+    assert list(session.document.tasks) == ["test_task"]
+    assert "expected task version" in session.broken_tasks["broken"]
+    with pytest.raises(ValueError, match="can't be opened"):
+        session.show_task("broken")
+
+    # Saving keeps the broken file, so it can still be fixed by hand.
+    session.save()
+    assert task_names(session.folder) == ["broken", "test_task"]
+
+
+def test_new_environment_is_one_unsaved_room(session: EditorSession) -> None:
+    session.new_environment()
+
+    assert len(session.layout.walls) == 4 and session.document.tasks == {}
+    assert session.name is None and session.unsaved
     with pytest.raises(ValueError, match="Save as"):
         session.save()
 
 
-def test_save_as_puts_a_new_layout_in_the_layouts_folder(session: EditorSession) -> None:
-    session.new_layout()
-    session.save_as("kitchen")
+def test_save_as_copies_the_environment_with_its_tasks(session: EditorSession) -> None:
+    session.save_as("copy")
 
-    assert session.layout_path == session.folders.layouts / "kitchen.json"
-    assert session.folders.names("layout") == ["kitchen", "room"]
-    assert not session.unsaved
+    assert session.name == "copy"
+    assert session.folders.environment_names() == ["copy", "room"]
+    assert task_names(session.folder) == ["test_task"]
 
 
-def test_save_as_refuses_an_existing_name_and_odd_names(session: EditorSession) -> None:
+def test_save_as_refuses_an_existing_name(session: EditorSession) -> None:
     with pytest.raises(ValueError, match="already exists"):
         session.save_as("room")
-    with pytest.raises(ValueError, match="only use letters"):
-        session.save_as("../escape")
 
 
-def test_save_as_on_a_task_keeps_its_layout(task_session: EditorSession) -> None:
-    task_session.save_as("hunt2")
+def test_rename_moves_the_folder_with_its_tasks(session: EditorSession) -> None:
+    session.rename("flat")
 
-    assert task_session.task_path.name == "hunt2.json"
-    assert load_task(task_session.task_path).layout_path.name == "room.json"
-
-
-def test_new_task_uses_the_open_layout(session: EditorSession) -> None:
-    session.new_task()
-
-    assert session.kind == "task"
-    assert session.task.layout_path == session.layout_path
-    assert (session.task.robot_start.x, session.task.robot_start.y) == (2.0, 2.5)
-    session.save_as("fresh")
-    assert load_task(session.task_path).objects == []
+    assert session.folders.environment_names() == ["flat"]
+    assert task_names(session.folder) == ["test_task"]
 
 
-def test_new_task_needs_a_saved_layout(session: EditorSession) -> None:
-    session.new_layout()
+def test_open_named_switches_environments(session: EditorSession) -> None:
+    session.save_as("copy")
+    session.open_named("room")
 
-    with pytest.raises(ValueError, match="Save the layout"):
-        session.new_task()
-
-
-def test_open_named_switches_files(session: EditorSession) -> None:
-    session.open_named("task", "hunt")
-
-    assert session.kind == "task"
-    assert session.task_path.name == "hunt.json"
-    with pytest.raises(ValueError, match="no layout named"):
-        session.open_named("layout", "nothing")
-
-
-def test_renaming_a_layout_updates_the_tasks_that_use_it(session: EditorSession) -> None:
-    changed = session.rename("flat")
-
-    assert changed == ["hunt"]
-    assert session.layout_path.name == "flat.json"
-    assert not (session.folders.layouts / "room.json").exists()
-    assert json.loads((session.folders.tasks / "hunt.json").read_text())["layout"] == "../layouts/flat.json"
-
-
-def test_renaming_a_task_renames_only_its_file(task_session: EditorSession) -> None:
-    assert task_session.rename("easter") == []
-
-    assert task_session.task_path.name == "easter.json"
-    assert task_session.folders.names("task") == ["easter"]
+    assert session.name == "room"
+    with pytest.raises(ValueError, match="no environment named"):
+        session.open_named("nothing")

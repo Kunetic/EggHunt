@@ -1,6 +1,5 @@
 {
-  "version": 2,
-  "layout": "test_room.json",
+  "version": 3,
   "robot_start": {
     "x": 1.5,
     "y": 1.5,

@@ -12,7 +12,7 @@ from scene_toolkit.layout.item_edits import (
 )
 from scene_toolkit.layout.layout_file import check_layout, load_layout
 
-TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
 RADIUS = 0.15
 
 

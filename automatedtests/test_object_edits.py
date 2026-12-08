@@ -1,4 +1,4 @@
-"""Tests for editing the objects of a layout and its task together."""
+"""Tests for editing the objects of an environment and its shown task together."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -8,6 +8,7 @@ import pytest
 from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_session import Document
 from scene_toolkit.editor.object_edits import (
+    Stage,
     add_object,
     delete_object,
     describe_objects,
@@ -33,10 +34,18 @@ def catalog():
 
 
 @pytest.fixture
-def document() -> Document:
+def document() -> Stage:
     """The test room with its table, and the test task with a basket and an egg on the table."""
 
-    return Document(load_layout(DATA / "test_room.json"), load_task(DATA / "test_task.json"))
+    return Stage(
+        load_layout(DATA / "test_room" / "environment.json"), load_task(DATA / "test_room" / "tasks" / "test_task.json")
+    )
+
+
+def as_document(stage: Stage) -> Document:
+    """Turn a stage into an environment document whose one task is the stage's task."""
+
+    return Document(stage.layout, {"hunt": stage.task} if stage.task else {})
 
 
 def test_table_moves_by_whole_grid_steps(document, catalog) -> None:
@@ -93,7 +102,7 @@ def test_layout_objects_do_not_land_on_task_objects(document, catalog) -> None:
 
 
 def test_task_objects_need_a_task(document, catalog) -> None:
-    with pytest.raises(ValueError, match="Open a task file"):
+    with pytest.raises(ValueError, match="Pick a task"):
         add_object(replace(document, task=None), catalog, "egg", (1.0, 1.0), RADIUS, "task")
 
 
@@ -118,9 +127,9 @@ def test_settings_that_do_not_build_are_refused(document, catalog) -> None:
 
 
 def test_deleting_the_table_puts_the_egg_on_the_floor_where_it_was(document, catalog) -> None:
-    new = keep_anchors(document, delete_object(document, "table1"), catalog)
+    new = keep_anchors(as_document(document), as_document(delete_object(document, "table1")), catalog)
 
-    assert find_object(new, "egg1").anchor == FloorAnchor(2.0, 3.2, 0)
+    assert new.tasks["hunt"].objects[1].anchor == FloorAnchor(2.0, 3.2, 0)
 
 
 def test_splitting_a_wall_moves_its_cabinet_to_the_new_wall(document, catalog) -> None:
@@ -129,18 +138,19 @@ def test_splitting_a_wall_moves_its_cabinet_to_the_new_wall(document, catalog) -
 
     # A wall from the middle of w3 splits it at x = 2; the cabinet at x = 1 is on the new half, w5.
     layout, _ = add_wall(document.layout, (2.0, 5.0), (2.0, 4.0), RADIUS)
-    new = keep_anchors(document, replace(document, layout=layout), catalog)
+    new = keep_anchors(as_document(document), as_document(replace(document, layout=layout)), catalog)
 
-    assert find_object(new, "cabinet1").anchor == WallAnchor("w5", "left", 1.0)
+    assert new.layout.objects[0].anchor == WallAnchor("w5", "left", 1.0)
 
 
 def test_deleting_a_wall_leaves_its_cabinet_on_the_floor(document, catalog) -> None:
     cabinet = PlacedObject("cabinet1", "cabinet", WallAnchor("w3", "left", 1.0))
     document = replace(document, layout=replace(document.layout, objects=[cabinet]), task=None)
 
-    new = keep_anchors(document, replace(document, layout=delete_item(document.layout, "w3")), catalog)
+    after = replace(document, layout=delete_item(document.layout, "w3"))
+    new = keep_anchors(as_document(document), as_document(after), catalog)
 
-    assert isinstance(find_object(new, "cabinet1").anchor, FloorAnchor)
+    assert isinstance(new.layout.objects[0].anchor, FloorAnchor)
 
 
 def test_described_objects_have_an_outline_and_a_tie(document, catalog) -> None:

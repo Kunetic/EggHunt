@@ -12,7 +12,7 @@ from egghunt.world.floor_map import FloorMap, build_floor_map
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.scene.scene_builder import build_scene
 
-TEST_ROOM = Path(__file__).parent / "data" / "test_room.json"
+TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
 
 
 def open_map_with_wall() -> FloorMap:

@@ -1,11 +1,14 @@
-"""Shows a layout or task file as a live 3D scene in MuJoCo Studio.
+"""Shows an environment, or one of its tasks, as a live 3D scene in MuJoCo Studio.
 
-This is a Studio plugin. When Studio asks for a model, it builds one from the file:
-a layout file gives the apartment with its objects. A task file gives whatever the project
+This is a Studio plugin. When Studio asks for a model, it builds one from the files:
+an environment gives the apartment with its furniture. A task gives whatever the project
 builds for its tasks, like a robot hunting eggs, so the project hands in a function for that.
 It asks Studio to watch every file the scene is made from, so saving one rebuilds the 3D scene.
-The layout editor points it at its preview file, which it rewrites after every edit.
-The watched files are asked for again on every rebuild, so switching between a layout and a task works.
+
+The layout editor points it at the task in its preview environment. When that task file
+doesn't exist, the environment is shown on its own. The watched files are asked for again
+on every rebuild, so a task file that appears or disappears is noticed as soon as the
+environment file is written after it (the editor always writes it last).
 """
 
 from collections.abc import Callable
@@ -14,14 +17,14 @@ from pathlib import Path
 import mujoco
 from mujoco.studio import messages, plugin
 
+from scene_toolkit.environment.environment_folder import environment_file
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.scene.scene_builder import build_scene
-from scene_toolkit.task.task_file import is_task_file, load_task
 
 
 class LayoutScenePlugin(plugin.SimPlugin):
-    """Builds the Studio scene from a layout or task file and rebuilds it when a file changes."""
+    """Builds the Studio scene from an environment or a task and rebuilds it when a file changes."""
 
     def __init__(
         self,
@@ -30,13 +33,16 @@ class LayoutScenePlugin(plugin.SimPlugin):
         build_task_spec: Callable[[Path], mujoco.MjSpec],
         task_extra_files: list[Path],
     ) -> None:
-        """Show a layout or task file.
+        """Show an environment (its folder or its environment.json) or a task file in its tasks/ folder.
 
-        build_task_spec builds a task file's scene; task_extra_files are more files a task scene
+        build_task_spec builds a task's scene; task_extra_files are more files a task scene
         is made from, like a robot model, so changes to them rebuild the scene too.
         """
 
-        self.path = path
+        self.path = path.resolve()
+        self.task_path = self.path if self.path.parent.name == "tasks" else None
+        folder = self.path.parent.parent if self.task_path else (self.path if self.path.is_dir() else self.path.parent)
+        self.environment_path = environment_file(folder)
         self.catalog = catalog
         self.build_task_spec = build_task_spec
         self.task_extra_files = task_extra_files
@@ -51,7 +57,7 @@ class LayoutScenePlugin(plugin.SimPlugin):
 
         # A broken file shows an empty scene instead of crashing,
         # and the files stay watched so saving a fix brings the scene back.
-        watched_files = [self.path]
+        watched_files = [self.environment_path]
         try:
             watched_files = self.source_files()
             model = self.build_spec().compile()
@@ -63,18 +69,23 @@ class LayoutScenePlugin(plugin.SimPlugin):
 
         return True
 
+    def showing_task(self) -> bool:
+        """Tell whether a task is shown, rather than the environment on its own."""
+
+        return self.task_path is not None and self.task_path.is_file()
+
     def build_spec(self) -> mujoco.MjSpec:
-        """Build the scene from the file."""
+        """Build the scene from the files."""
 
-        if is_task_file(self.path):
-            return self.build_task_spec(self.path)
+        if self.showing_task():
+            return self.build_task_spec(self.task_path)
 
-        return build_scene(load_layout(self.path), self.catalog).spec
+        return build_scene(load_layout(self.environment_path), self.catalog).spec
 
     def source_files(self) -> list[Path]:
         """Return the files the scene is built from."""
 
-        if is_task_file(self.path):
-            return [self.path, load_task(self.path).layout_path, *self.task_extra_files]
+        if self.showing_task():
+            return [self.environment_path, self.task_path, *self.task_extra_files]
 
-        return [self.path]
+        return [self.environment_path]

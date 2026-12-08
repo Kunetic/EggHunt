@@ -18,7 +18,7 @@ from egghunt.robot.state_machine import StateMachine
 from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_world_state
 
-TEST_TASK = Path(__file__).parent / "data" / "test_task.json"
+TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
 
 
