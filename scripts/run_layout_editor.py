@@ -17,6 +17,7 @@ from mujoco.studio import app as studio_app
 from mujoco.studio import launch_passive, viewer_protocol
 
 from egghunt.task.egghunt_studio import egghunt_scene_plugin
+from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_server import EditorServer
 from scene_toolkit.editor.editor_session import EditorSession
 from scene_toolkit.editor.port_check import require_free_ports
@@ -37,7 +38,7 @@ def main() -> None:
 
     # The editor server answers the editor page from a background thread.
     studio_url = f"http://localhost:{args.studio_port}/"
-    server = EditorServer(args.port, EditorSession(path), WEB_ROOT, studio_url)
+    server = EditorServer(args.port, EditorSession(path), egghunt_catalog(), WEB_ROOT, studio_url)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Layout editor running at http://localhost:{args.port}/")
 

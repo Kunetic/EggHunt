@@ -1,16 +1,14 @@
-"""Edits the things in a layout other than walls: doors, windows and objects.
+"""Edits doors and windows, and deletes walls, nodes, doors and windows by id.
 
-It also offers one delete that works for anything with an id, so the editor
-doesn't need to know what kind of item is selected.
+It also has the grid and angle rules for moving and turning things with a position,
+which objects and the robot's start spot share. Objects themselves are edited in object_edits.
 Every function returns a new layout; the old one is left unchanged.
 """
 
-from collections.abc import Callable
 from dataclasses import replace
 from typing import TypeVar
 
 from scene_toolkit.layout.layout_file import Layout, Opening
-from scene_toolkit.layout.placed_objects import FloorAnchor, PlacedObject, WallAnchor
 from scene_toolkit.layout.snapping import GRID_SIZE, find_nearest_wall
 from scene_toolkit.layout.wall_edits import delete_node, delete_wall, find_wall
 
@@ -87,28 +85,6 @@ def resize_opening(layout: Layout, opening_id: str, near: float, far: float) -> 
     return replace_opening(layout, replace(opening, offset=round(near, 6), width=round(far - near, 6)))
 
 
-def move_item(layout: Layout, item_id: str, delta_x: float, delta_y: float) -> Layout:
-    """Shift an object that stands on the floor, keeping its rotation."""
-
-    def move(item: PlacedObject) -> PlacedObject:
-        if not isinstance(item.anchor, FloorAnchor):
-            raise ValueError(f"{item.id} is anchored to something else and can't be moved on its own yet")
-        return replace(item, anchor=shifted(item.anchor, delta_x, delta_y))
-
-    return change_object(layout, item_id, move)
-
-
-def rotate_item(layout: Layout, item_id: str, rotation: float) -> Layout:
-    """Turn an object to an angle in degrees; one against a wall always faces away from it."""
-
-    def turn(item: PlacedObject) -> PlacedObject:
-        if isinstance(item.anchor, WallAnchor):
-            raise ValueError(f"{item.id} stands against a wall and always faces away from it")
-        return replace(item, anchor=turned(item.anchor, rotation))
-
-    return change_object(layout, item_id, turn)
-
-
 def shifted(item: Placed, delta_x: float, delta_y: float) -> Placed:
     """Return an item with an x, y position shifted by whole grid steps, like moving a wall."""
 
@@ -130,15 +106,6 @@ def turned(item: Placed, rotation: float) -> Placed:
     return replace(item, rotation=rotation % 360)
 
 
-def change_object(layout: Layout, item_id: str, change: Callable[[PlacedObject], PlacedObject]) -> Layout:
-    """Return a layout where an object is swapped for its changed version."""
-
-    if not any(item.id == item_id for item in layout.objects):
-        raise ValueError(f"Unknown object {item_id}")
-
-    return replace(layout, objects=[change(item) if item.id == item_id else item for item in layout.objects])
-
-
 def find_opening(layout: Layout, opening_id: str) -> Opening:
     """Return the door or window with this id, or raise when it doesn't exist."""
 
@@ -156,7 +123,7 @@ def replace_opening(layout: Layout, changed: Opening) -> Layout:
 
 
 def delete_item(layout: Layout, item_id: str) -> Layout:
-    """Delete a node, wall, door, window or object by its id."""
+    """Delete a node, wall, door or window by its id."""
 
     if item_id in layout.nodes:
         return delete_node(layout, item_id)
@@ -165,8 +132,7 @@ def delete_item(layout: Layout, item_id: str) -> Layout:
         return delete_wall(layout, item_id)
 
     openings = [opening for opening in layout.openings if opening.id != item_id]
-    objects = [item for item in layout.objects if item.id != item_id]
-    if len(openings) == len(layout.openings) and len(objects) == len(layout.objects):
+    if len(openings) == len(layout.openings):
         raise ValueError(f"Unknown item {item_id}")
 
-    return replace(layout, openings=openings, objects=objects)
+    return replace(layout, openings=openings)

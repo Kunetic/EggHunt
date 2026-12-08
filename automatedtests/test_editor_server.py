@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.editor.editor_server import EditorServer
 from scene_toolkit.editor.editor_session import EditorSession
 
@@ -23,7 +24,7 @@ def base_url(request, tmp_path: Path):
     shutil.copy(DATA / "test_room.json", tmp_path / "test_room.json")
     shutil.copy(DATA / "test_task.json", tmp_path / "test_task.json")
     path = tmp_path / ("test_task.json" if request.param == "task" else "test_room.json")
-    server = EditorServer(0, EditorSession(path), PROJECT / "web", "http://localhost:8080/")
+    server = EditorServer(0, EditorSession(path), egghunt_catalog(), PROJECT / "web", "http://localhost:8080/")
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     yield f"http://localhost:{server.server_address[1]}"
@@ -94,3 +95,50 @@ def test_refused_action_returns_the_reason_and_unchanged_layout(base_url: str) -
     assert status == 400
     assert "already a wall" in body["error"]
     assert len(body["layout"]["walls"]) == 4
+
+
+def test_prefabs_lists_the_catalog(base_url: str) -> None:
+    with urllib.request.urlopen(f"{base_url}/api/prefabs") as response:
+        prefabs = json.loads(response.read())["prefabs"]
+
+    assert {"table", "cabinet", "egg"} <= set(prefabs)
+
+
+def test_state_has_every_object_with_its_outline(base_url: str) -> None:
+    with urllib.request.urlopen(f"{base_url}/api/layout") as response:
+        objects = {item["id"]: item for item in json.loads(response.read())["objects"]}
+
+    table = objects["table1"]
+    assert table["part"] == "layout"
+    assert table["anchor_kind"] == "floor"
+    assert table["tie"] is None
+    assert len(table["outline"]) == 4
+    if base_url_has_task(base_url):
+        assert objects["egg1"]["part"] == "task"
+        assert objects["egg1"]["tie"] == [2.0, 3.5]
+
+
+def test_add_object_puts_a_cabinet_against_a_wall(base_url: str) -> None:
+    # The cabinet's back is 0.225 m behind its origin; w3 runs along y = 5 with its face at 4.95.
+    status, body = post(f"{base_url}/api/add_object", {"prefab": "cabinet", "point": [1.0, 4.7], "snap_radius": 0.15})
+
+    assert status == 200
+    added = next(item for item in body["layout"]["objects"] if item["id"] == body["result"]["id"])
+    assert added["anchor"]["wall"] == "w3"
+
+
+def test_add_object_with_an_unknown_prefab_is_refused(base_url: str) -> None:
+    status, body = post(f"{base_url}/api/add_object", {"prefab": "sofa", "point": [1, 1], "snap_radius": 0.15})
+
+    assert status == 400
+    assert "Unknown prefab sofa" in body["error"]
+
+
+def test_deleting_the_table_leaves_the_egg_on_the_floor(base_url: str) -> None:
+    status, body = post(f"{base_url}/api/delete", {"id": "table1"})
+
+    assert status == 200
+    assert body["layout"]["objects"] == []
+    if body["task"]:
+        egg = next(item for item in body["task"]["objects"] if item["id"] == "egg1")
+        assert egg["anchor"] == {"x": 2.0, "y": 3.2, "rotation": 0}

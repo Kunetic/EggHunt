@@ -1,7 +1,5 @@
 """Tests for keeping anchors right when walls are split, joined or deleted, and when hosts are deleted."""
 
-import pytest
-
 from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.layout.item_edits import delete_item
 from scene_toolkit.layout.layout_file import Layout, Node, Wall

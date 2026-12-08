@@ -35,19 +35,6 @@ def test_node_moves_without_snapping(layout) -> None:
     assert (new.nodes["n3"].x, new.nodes["n3"].y) == (4.37, 5.12)
 
 
-def test_object_size_and_rotation_change(layout) -> None:
-    new = set_properties(layout, "table1", {"depth": 1.0, "rotation": 45})
-
-    table = new.objects[0]
-    assert table.params["size"] == [1.2, 1.0, 0.75]
-    assert table.anchor.rotation == 45
-
-
-def test_object_on_a_floor_has_no_wall_fields(layout) -> None:
-    with pytest.raises(ValueError, match="table1 has no field along"):
-        set_properties(layout, "table1", {"along": 1.0})
-
-
 def test_unknown_field_is_refused(layout) -> None:
     with pytest.raises(ValueError, match="has no field"):
         set_properties(layout, "w1", {"color": 1})
