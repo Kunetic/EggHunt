@@ -1,0 +1,35 @@
+<!-- A coffee mug that can be picked up and knocked over.
+
+The mesh and texture come from assets/sources/mug/make_mug.py (Blender).
+Like Menagerie models, it has two kinds of shapes:
+- "visual": the detailed mesh that is drawn, which never touches anything (geom group 2);
+- "collision": simple shapes that touch things but aren't drawn (geom group 3):
+  a solid cylinder for the cup and a box for the handle. So nothing can be put inside the mug.
+The mug stands on its base at the origin, with the handle on its +x side. -->
+<mujoco model="mug">
+  <compiler angle="radian" meshdir="meshes" texturedir="textures"/>
+
+  <default>
+    <default class="visual">
+      <geom type="mesh" group="2" contype="0" conaffinity="0" density="0"/>
+    </default>
+    <default class="collision">
+      <geom group="3" friction="0.8 0.01 0.001"/>
+    </default>
+  </default>
+
+  <asset>
+    <texture name="mug" type="2d" file="mug.png"/>
+    <material name="mug" texture="mug" specular="0.4" shininess="0.6"/>
+    <mesh name="mug" file="mug.obj"/>
+  </asset>
+
+  <worldbody>
+    <body name="mug">
+      <freejoint name="joint"/>
+      <geom name="visual" class="visual" mesh="mug" material="mug"/>
+      <geom name="cup" class="collision" type="cylinder" size="0.04 0.0475" pos="0 0 0.0475" mass="0.28"/>
+      <geom name="handle" class="collision" type="box" size="0.008 0.006 0.024" pos="0.06 0 0.05" mass="0.02"/>
+    </body>
+  </worldbody>
+</mujoco>
