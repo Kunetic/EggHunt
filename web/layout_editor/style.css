@@ -19,14 +19,21 @@ body {
 
 #toolbar {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
   background: #2b2d31;
   border-bottom: 1px solid #111;
 }
 
-#toolbar > button,
+/* Each half is as wide as the view below it. */
+.toolbar-half {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 10px;
+}
+
+.toolbar-half > button,
 .menu-anchor > button {
   padding: 4px 12px;
   border: 1px solid #555;
@@ -83,8 +90,16 @@ body {
   color: #aaa;
 }
 
+/* The file menu button sits at the right end of the top view's half. */
+#file-menu {
+  margin-left: auto;
+}
+
 #status {
   margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 #status.error {
@@ -257,31 +272,6 @@ main {
   flex: 1;
   display: flex;
   min-height: 0;
-}
-
-/* The top view fills its pane; the file menu button sits at the pane's top right. */
-#plan-pane {
-  flex: 1;
-  position: relative;
-  display: flex;
-  min-width: 0;
-}
-
-#file-menu {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 2px 9px;
-  border: 1px solid #555;
-  border-radius: 4px;
-  background: #3a3c42;
-  color: #ddd;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-#file-menu:hover {
-  background: #4a6fa5;
 }
 
 #plan {

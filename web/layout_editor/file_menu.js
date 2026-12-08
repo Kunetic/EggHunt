@@ -1,4 +1,4 @@
-// The file menu, opened with the ☰ button at the top right of the top view:
+// The file menu, opened with the ☰ button at the right end of the toolbar above the top view:
 // New layout, New task, Load, Save, Save as and Rename.
 // The editor works on a preview; the real files only change on Save, so the menu
 // warns before New or Load would throw away unsaved changes. The server does the work;
@@ -8,6 +8,7 @@ import { fetchFiles } from "./api.js";
 import { runAction, state } from "./editor_state.js";
 import { closePopup, openPopup, placeOnScreen } from "./popups.js";
 
+const MENU_GAP = 4; // Pixels between the ☰ button and the box below it, as for the Create menu.
 const UNSAVED_WARNING = "There are unsaved changes. Throw them away?";
 
 // Connect the ☰ button, Ctrl+S and Ctrl+Shift+S, and the warning when leaving the page.
@@ -16,14 +17,13 @@ export function connectFileMenu(afterSwitch) {
   const button = document.getElementById("file-menu");
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    const bounds = button.getBoundingClientRect();
-    showFileMenu(bounds.right, bounds.bottom + 4, afterSwitch);
+    showFileMenu(afterSwitch);
   });
 
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
-      event.shiftKey ? askForName("Save as", "save_as", button) : save(button);
+      event.shiftKey ? askForName("Save as", "save_as") : save();
     }
   });
 
@@ -46,23 +46,22 @@ export function showFileName() {
   document.title = `${file.unsaved ? "• " : ""}${name} - layout editor`;
 }
 
-// Show the file menu with its right edge at a screen position.
-function showFileMenu(right, top, afterSwitch) {
+// Show the file menu below the ☰ button.
+function showFileMenu(afterSwitch) {
   const box = openPopup("menu popup file-menu");
-  const anchor = document.getElementById("file-menu");
 
   addEntry(box, "New layout", () => switchFile("new_layout", {}, afterSwitch));
   addEntry(box, "New task for this layout", () => switchFile("new_task", {}, afterSwitch), !state.file.name && state.file.kind === "layout");
-  addEntry(box, "Load…", () => showFileList(right, top, afterSwitch));
-  addEntry(box, "Save", () => save(anchor), false, "Ctrl+S");
-  addEntry(box, "Save as…", () => askForName("Save as", "save_as", anchor), false, "Ctrl+Shift+S");
-  addEntry(box, "Rename…", () => askForName("Rename", "rename", anchor), !state.file.name);
+  addEntry(box, "Load…", () => showFileList(afterSwitch));
+  addEntry(box, "Save", save, false, "Ctrl+S");
+  addEntry(box, "Save as…", () => askForName("Save as", "save_as"), false, "Ctrl+Shift+S");
+  addEntry(box, "Rename…", () => askForName("Rename", "rename"), !state.file.name);
 
-  placeAtRight(box, right, top);
+  placeBelowButton(box);
 }
 
 // Show the layouts and tasks there are, to pick one to load.
-async function showFileList(right, top, afterSwitch) {
+async function showFileList(afterSwitch) {
   const files = await fetchFiles();
   const box = openPopup("menu popup file-menu");
 
@@ -78,11 +77,11 @@ async function showFileList(right, top, afterSwitch) {
     }
   }
 
-  placeAtRight(box, right, top);
+  placeBelowButton(box);
 }
 
 // Ask for a name for Save as or Rename, then send it. Enter sends, Esc cancels.
-function askForName(title, action, anchor) {
+function askForName(title, action) {
   if (action === "rename" && !state.file.name) {
     return;
   }
@@ -118,16 +117,15 @@ function askForName(title, action, anchor) {
     reportRename(result);
   });
 
-  const bounds = anchor.getBoundingClientRect();
-  placeAtRight(box, bounds.right, bounds.bottom + 4);
+  placeBelowButton(box);
   input.focus();
   input.select();
 }
 
 // Save the open file; a file that was never saved asks for a name first.
-async function save(anchor) {
+async function save() {
   if (!state.file.name) {
-    askForName("Save as", "save_as", anchor);
+    askForName("Save as", "save_as");
     return;
   }
 
@@ -167,7 +165,8 @@ function addEntry(box, label, action, disabled = false, shortcut = "") {
   box.appendChild(button);
 }
 
-// Put a box with its right edge at a screen position, so it opens leftward from the ☰ button.
-function placeAtRight(box, right, top) {
-  placeOnScreen(box, right - box.getBoundingClientRect().width, top);
+// Put a box right below the ☰ button, its left edge lined up with the button's, like the Create menu.
+function placeBelowButton(box) {
+  const bounds = document.getElementById("file-menu").getBoundingClientRect();
+  placeOnScreen(box, bounds.left, bounds.bottom + MENU_GAP);
 }
