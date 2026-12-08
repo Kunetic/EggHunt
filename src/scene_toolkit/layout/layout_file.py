@@ -18,6 +18,7 @@ from scene_toolkit.json_files import save_json
 from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor, object_from_dict, object_to_dict
 
 LAYOUT_VERSION = 2
+DEFAULT_CEILING_HEIGHT = 2.5  # Meters, for a layout without walls.
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,12 @@ class Layout:
         """Return the start and end node of a wall."""
 
         return self.nodes[wall.start], self.nodes[wall.end]
+
+    @property
+    def ceiling_height(self) -> float:
+        """Return the ceiling's height: the top of the tallest wall, or a usual room height without walls."""
+
+        return max((wall.height for wall in self.walls), default=DEFAULT_CEILING_HEIGHT)
 
     def wall_length(self, wall: Wall) -> float:
         """Return the length of a wall, measured between its two nodes."""

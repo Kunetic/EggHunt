@@ -298,7 +298,8 @@ kbd {
   padding: 2px 4px;
 }
 
-.properties input {
+.properties input,
+.properties select {
   width: 70px;
   padding: 2px 4px;
   border: 1px solid #555;
@@ -309,7 +310,8 @@ kbd {
 }
 
 /* Text fields hold settings like a [width, depth, height] size, so they're wider. */
-.properties input[type="text"] {
+.properties input[type="text"],
+.properties select {
   width: 140px;
 }
 

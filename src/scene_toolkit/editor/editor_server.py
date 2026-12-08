@@ -111,6 +111,12 @@ def refuse_deleting_task_item(task: Task, params: dict) -> Task:
     raise ValueError("The robot's start can't be deleted")
 
 
+def refuse_anchoring_task_item(task: Task, params: dict) -> Task:
+    """Refuse attaching the robot's start to anything: it always stands on the floor."""
+
+    raise ValueError("The robot's start always stands on the floor")
+
+
 EDITS: dict[str, Edit] = {
     "add_wall": edit_add_wall,
     "move_node": layout_edit(lambda layout, p: move_node(layout, p["node"], *p["point"], p["snap_radius"])),
@@ -135,6 +141,11 @@ EDITS: dict[str, Edit] = {
         lambda layout, p: set_properties(layout, p["id"], p["values"]),
         lambda stage, p, catalog: object_edits.set_object_properties(stage, catalog, p["id"], p["values"]),
         lambda task, p: set_task_properties(task, p["id"], p["values"]),
+    ),
+    "set_anchor": item_edit(
+        None,
+        lambda stage, p, catalog: object_edits.set_object_anchor(stage, catalog, p["id"], p["kind"]),
+        refuse_anchoring_task_item,
     ),
     "delete": item_edit(
         lambda layout, p: delete_item(layout, p["id"]),

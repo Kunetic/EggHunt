@@ -50,11 +50,22 @@ function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
 
 // Open the properties box for an item at a screen position.
 // Each changed field is sent right away; a refused value is marked with the reason.
+// Changing what an object is attached to changes which fields it has, so the box is opened again.
 export function openProperties(id, clientX, clientY) {
   state.propertiesFor = id;
   const title = propertiesTitle(state.layout, id);
 
   showProperties(clientX, clientY, title, propertyFields(state.layout, id), async (name, text, input) => {
+    if (name === "anchor_kind") {
+      if ((await runAction("set_anchor", { id, kind: text })) === null) {
+        markInvalid(input, state.lastError);
+        input.value = findObject(id).anchor_kind;
+      } else {
+        openProperties(id, clientX, clientY);
+      }
+      return;
+    }
+
     const values = propertyValues(name, text);
     if (values === null) {
       markInvalid(input, "Enter a value like 3, 0.5 or [1.2, 0.8, 0.75]");
@@ -68,6 +79,11 @@ export function openProperties(id, clientX, clientY) {
       clearInvalid();
     }
   });
+}
+
+// Find a shown object by id.
+function findObject(id) {
+  return state.layout.objects.find((item) => item.id === id);
 }
 
 // Return the values to send for a changed field, or null when a setting isn't valid JSON.

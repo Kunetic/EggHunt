@@ -63,24 +63,20 @@ export function propertyFields(layout, id) {
   return [field("x", "X", start.x, "m"), field("y", "Y", start.y, "m"), field("rotation", "Rotation", start.rotation, "°")];
 }
 
-// Return an object's fields: where it is relative to its anchor, then its prefab's settings.
+// What an object can be attached to, as [kind, label] pairs for the "Attached to" list.
+const ANCHOR_CHOICES = [
+  ["floor", "Floor"],
+  ["wall", "Wall"],
+  ["ceiling", "Ceiling"],
+  ["object", "Object"],
+  ["free", "Nothing (free)"],
+];
+
+// Return an object's fields: what it's attached to, where it is relative to that, then its prefab's settings.
 // Settings can be any JSON value, like 3 drawers or a [width, depth, height] size, so they're edited as text.
 function objectFields(item) {
-  const anchor = item.anchor;
-  let fields;
-  if (item.anchor_kind === "wall") {
-    fields = [
-      readOnly("wall", "Against", `${anchor.wall} (${anchor.side})`),
-      field("along", "Along wall", anchor.along, "m"),
-      field("gap", "Gap", anchor.gap, "m"),
-    ];
-  } else {
-    fields = [field("x", "X", anchor.x, "m"), field("y", "Y", anchor.y, "m"), field("rotation", "Rotation", anchor.rotation, "°")];
-  }
-  if (item.anchor_kind === "object") {
-    const on = anchor.slot ? `${anchor.object} (${anchor.slot})` : anchor.object;
-    fields = [readOnly("object", "On", on), ...fields];
-  }
+  const fields = [{ ...field("anchor_kind", "Attached to", item.anchor_kind, ""), choices: ANCHOR_CHOICES }];
+  fields.push(...anchorFields(item.anchor_kind, item.anchor));
 
   const settings = Object.entries(item.params).map(([name, value]) => ({
     ...field(`params.${name}`, capitalize(name), formatSetting(value), ""),
@@ -88,6 +84,33 @@ function objectFields(item) {
   }));
 
   return [...fields, ...settings];
+}
+
+// Return the fields of an object's anchor, which depend on what it's attached to.
+function anchorFields(kind, anchor) {
+  const spot = [field("x", "X", anchor.x, "m"), field("y", "Y", anchor.y, "m")];
+  const rotation = field("rotation", "Rotation", anchor.rotation, "°");
+
+  if (kind === "wall") {
+    return [
+      readOnly("wall", "Against", `${anchor.wall} (${anchor.side})`),
+      field("along", "Along wall", anchor.along, "m"),
+      field("height", "Height", anchor.height, "m"),
+      field("gap", "Gap", anchor.gap, "m"),
+    ];
+  }
+  if (kind === "ceiling") {
+    return [...spot, rotation, field("gap", "Below ceiling", anchor.gap, "m")];
+  }
+  if (kind === "free") {
+    return [...spot, field("z", "Height", anchor.z, "m"), rotation];
+  }
+  if (kind === "object") {
+    const on = anchor.slot ? `${anchor.object} (${anchor.slot})` : anchor.object;
+    return [readOnly("object", "On", on), ...spot, rotation];
+  }
+
+  return [...spot, rotation];
 }
 
 // Show a setting as JSON, with a space after each comma of a list, like [0.8, 0.45, 0.9].

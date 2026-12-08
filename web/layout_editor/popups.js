@@ -37,7 +37,7 @@ export function showMenu(clientX, clientY, entries) {
 
 // Show the properties box at a screen position.
 // Each field has a name, label, value and unit; read-only fields can't be edited,
-// and text fields take any text instead of a number.
+// text fields take any text instead of a number, and fields with choices are a drop-down list.
 // When a field is changed, onChange(name, text, input) is called.
 export function showProperties(clientX, clientY, title, fields, onChange) {
   const box = openPopup("properties popup");
@@ -55,15 +55,9 @@ export function showProperties(clientX, clientY, title, fields, onChange) {
     const row = table.insertRow();
     row.insertCell().textContent = field.label;
 
-    // Read-only fields are plain text, so they don't show up/down arrows.
-    const input = document.createElement("input");
-    input.type = field.readOnly || field.text ? "text" : "number";
-    input.step = field.unit === "°" ? "5" : "0.05";
+    const input = field.choices ? choiceList(field) : inputField(field);
     input.name = field.name;
-    input.readOnly = Boolean(field.readOnly);
-    input.value = formatValue(field.value);
     input.addEventListener("change", () => onChange(field.name, input.value, input));
-    input.addEventListener("keydown", (event) => event.key === "Enter" && input.blur());
     row.insertCell().appendChild(input);
 
     row.insertCell().textContent = field.unit;
@@ -78,6 +72,28 @@ export function showProperties(clientX, clientY, title, fields, onChange) {
   placeOnScreen(box, clientX + PROPERTIES_SHIFT, clientY);
 }
 
+// Make a text or number field. Read-only fields are plain text, so they don't show up/down arrows.
+function inputField(field) {
+  const input = document.createElement("input");
+  input.type = field.readOnly || field.text ? "text" : "number";
+  input.step = field.unit === "°" ? "5" : "0.05";
+  input.readOnly = Boolean(field.readOnly);
+  input.value = formatValue(field.value);
+  input.addEventListener("keydown", (event) => event.key === "Enter" && input.blur());
+
+  return input;
+}
+
+// Make a drop-down list of a field's choices, each a [value, label] pair.
+function choiceList(field) {
+  const list = document.createElement("select");
+  for (const [value, label] of field.choices) {
+    list.add(new Option(label, value, false, value === field.value));
+  }
+
+  return list;
+}
+
 // Show the latest values in the properties box, leaving the field being typed in alone.
 export function updateProperties(fields) {
   if (!openBox?.classList.contains("properties")) {
@@ -85,7 +101,7 @@ export function updateProperties(fields) {
   }
 
   for (const field of fields) {
-    const input = openBox.querySelector(`input[name="${field.name}"]`);
+    const input = openBox.querySelector(`[name="${field.name}"]`);
     if (input && input !== document.activeElement) {
       input.value = formatValue(field.value);
     }

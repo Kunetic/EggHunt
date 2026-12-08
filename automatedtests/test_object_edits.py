@@ -16,11 +16,19 @@ from scene_toolkit.editor.object_edits import (
     keep_anchors,
     move_object,
     rotate_object,
+    set_object_anchor,
     set_object_properties,
 )
 from scene_toolkit.layout.item_edits import delete_item
 from scene_toolkit.layout.layout_file import load_layout
-from scene_toolkit.layout.placed_objects import FloorAnchor, ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import (
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+)
 from scene_toolkit.layout.wall_edits import add_wall
 from scene_toolkit.task.task_file import load_task
 
@@ -160,3 +168,54 @@ def test_described_objects_have_an_outline_and_a_tie(document, catalog) -> None:
     assert (xs[0], xs[-1]) == (pytest.approx(1.4), pytest.approx(2.6))
     assert described["egg1"]["tie"] == (2.0, 3.5)
     assert described["table1"]["params"] == {"size": [1.2, 0.8, 0.75]}
+
+
+def test_an_object_can_be_hung_from_the_ceiling_where_it_stands(document, catalog) -> None:
+    before = find_object(document, "table1").anchor
+    stage = set_object_anchor(document, catalog, "table1", "ceiling")
+    anchor = find_object(stage, "table1").anchor
+
+    assert isinstance(anchor, CeilingAnchor)
+    assert (anchor.x, anchor.y, anchor.rotation) == (before.x, before.y, before.rotation)
+    assert describe_objects(stage, catalog)[0]["anchor_kind"] == "ceiling"
+
+
+def test_a_free_object_keeps_its_height(document, catalog) -> None:
+    stage = set_object_anchor(document, catalog, "egg1", "free")
+    egg = next(item for item in describe_objects(stage, catalog) if item["id"] == "egg1")
+
+    assert isinstance(find_object(stage, "egg1").anchor, FreeAnchor)
+    assert egg["pose"]["z"] > 0.7  # Still up at the table's height.
+
+
+def test_moving_a_free_or_ceiling_object_keeps_its_kind(document, catalog) -> None:
+    stage = set_object_anchor(document, catalog, "egg1", "free")
+    z = find_object(stage, "egg1").anchor.z
+    moved = move_object(stage, catalog, "egg1", (1.0, 0.0), RADIUS)
+    anchor = find_object(moved, "egg1").anchor
+
+    assert isinstance(anchor, FreeAnchor)
+    assert anchor.z == z
+
+
+def test_an_object_goes_against_the_nearest_wall(document, catalog) -> None:
+    stage = set_object_anchor(document, catalog, "table1", "wall")
+
+    assert isinstance(find_object(stage, "table1").anchor, WallAnchor)
+
+
+def test_an_object_with_nothing_under_it_cant_be_put_on_an_object(document, catalog) -> None:
+    with pytest.raises(ValueError, match="nothing under"):
+        set_object_anchor(document, catalog, "table1", "object")
+
+
+def test_unknown_anchor_kinds_are_refused(document, catalog) -> None:
+    with pytest.raises(ValueError, match="attached to"):
+        set_object_anchor(document, catalog, "table1", "sky")
+
+
+def test_properties_change_a_free_objects_height(document, catalog) -> None:
+    stage = set_object_anchor(document, catalog, "egg1", "free")
+    stage = set_object_properties(stage, catalog, "egg1", {"z": "1.5"})
+
+    assert find_object(stage, "egg1").anchor.z == 1.5

@@ -13,10 +13,18 @@ from dataclasses import dataclass, replace
 from scene_toolkit.editor.editor_session import Document
 from scene_toolkit.layout.item_edits import turned
 from scene_toolkit.layout.layout_file import Layout
-from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor, anchor_to_dict
+from scene_toolkit.layout.placed_objects import (
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+    anchor_to_dict,
+)
 from scene_toolkit.layout.property_edits import read_numbers
 from scene_toolkit.placement.anchor_upkeep import reattach_wall_anchors, release_orphans
-from scene_toolkit.placement.object_drops import moved_object, new_object
+from scene_toolkit.placement.object_drops import anchor_of_kind, moved_object, new_object
 from scene_toolkit.placement.poses import Pose, resolve_poses, rotate
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.task.task_file import Task
@@ -24,9 +32,14 @@ from scene_toolkit.task.task_file import Task
 LAYOUT_PART = "layout"
 TASK_PART = "task"
 
-# The anchor fields an object has, by whether it stands against a wall.
-WALL_ANCHOR_FIELDS = {"along", "gap"}
-OTHER_ANCHOR_FIELDS = {"x", "y", "rotation"}
+# What each kind of anchor is called in the editor, and which of its fields the properties box can change.
+ANCHOR_KINDS = {
+    FloorAnchor: ("floor", {"x", "y", "rotation"}),
+    WallAnchor: ("wall", {"along", "gap", "height"}),
+    CeilingAnchor: ("ceiling", {"x", "y", "rotation", "gap"}),
+    FreeAnchor: ("free", {"x", "y", "z", "rotation"}),
+    ObjectAnchor: ("object", {"x", "y", "rotation"}),
+}
 
 
 @dataclass(frozen=True)
@@ -146,8 +159,7 @@ def set_object_properties(stage: Stage, catalog: PrefabCatalog, object_id: str, 
     values = dict(values)
     params = values.pop("params", {})
 
-    anchor_fields = WALL_ANCHOR_FIELDS if isinstance(item.anchor, WallAnchor) else OTHER_ANCHOR_FIELDS
-    numbers = read_numbers("object", values, anchor_fields)
+    numbers = read_numbers("object", values, ANCHOR_KINDS[type(item.anchor)][1])
     anchor = replace(item.anchor, **numbers)
 
     known = catalog.default_params(item.prefab)
@@ -158,6 +170,19 @@ def set_object_properties(stage: Stage, catalog: PrefabCatalog, object_id: str, 
     check_params(catalog, item.prefab, new_params)
 
     return replace_object(stage, replace(item, anchor=anchor, params=new_params))
+
+
+def set_object_anchor(stage: Stage, catalog: PrefabCatalog, object_id: str, kind: str) -> Stage:
+    """Attach an object to another kind of thing: the floor, a wall, the ceiling, an object, or nothing (free).
+
+    It stays as close to where it is as the new kind allows (see object_drops.anchor_of_kind).
+    """
+
+    item = find_object(stage, object_id)
+    hosts = hosts_for(stage, object_part(stage, object_id))
+    anchor = anchor_of_kind(stage.layout, catalog, item, hosts, object_poses(stage, catalog), kind)
+
+    return replace_object(stage, replace(item, anchor=anchor))
 
 
 def check_params(catalog: PrefabCatalog, prefab: str, params: dict) -> None:
@@ -294,11 +319,6 @@ def describe_objects(stage: Stage, catalog: PrefabCatalog) -> list[dict]:
 
 
 def anchor_kind(item: PlacedObject) -> str:
-    """Return "wall", "object" or "floor": what an object is anchored to."""
+    """Return what an object is attached to: "floor", "wall", "ceiling", "free" or "object"."""
 
-    if isinstance(item.anchor, WallAnchor):
-        return "wall"
-    if isinstance(item.anchor, ObjectAnchor):
-        return "object"
-
-    return "floor"
+    return ANCHOR_KINDS[type(item.anchor)][0]

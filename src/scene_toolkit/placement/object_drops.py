@@ -3,21 +3,33 @@
 The rules:
 - something that moves freely, like a mug, lands in the top slot of a host it's dropped over;
 - fixed furniture whose back comes close to a wall's face snaps against that wall;
-- anything else stands on the floor.
+- anything else stands on the floor;
+- an object hung from the ceiling or floating free stays that way when it's moved.
+An object can also be attached to a chosen kind of thing on purpose, like the ceiling (see anchor_of_kind).
 Positions follow the editor's grid: a move shifts by whole grid steps, and a new object starts on the grid.
 """
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
 from scene_toolkit.layout.layout_file import Layout
-from scene_toolkit.layout.placed_objects import Anchor, FloorAnchor, ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import (
+    Anchor,
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+)
 from scene_toolkit.layout.snapping import GRID_SIZE, project_onto_segment
 from scene_toolkit.placement.poses import Pose
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 
 SURFACE_SLOT = "top"  # The slot things land in when they're dropped onto a host.
+ANCHOR_KINDS = ("floor", "wall", "ceiling", "free", "object")  # What an object can be attached to.
 
 
 def new_object(
@@ -56,10 +68,55 @@ def moved_object(
 
     pose = poses[item.id]
     x, y = pose.x + snap_to_grid(delta[0]), pose.y + snap_to_grid(delta[1])
+    if isinstance(item.anchor, (CeilingAnchor, FreeAnchor)):
+        return replace(item, anchor=replace(item.anchor, x=round(x, 6), y=round(y, 6)))
 
     anchor = drop_anchor(layout, catalog, item, hosts, poses, x, y, pose.yaw, snap_radius)
+    if isinstance(anchor, WallAnchor) and isinstance(item.anchor, WallAnchor):
+        anchor = replace(anchor, height=item.anchor.height)  # Something hung on a wall stays at its height.
 
     return PlacedObject(item.id, item.prefab, anchor, item.params)
+
+
+def anchor_of_kind(
+    layout: Layout,
+    catalog: PrefabCatalog,
+    item: PlacedObject,
+    hosts: list[PlacedObject],
+    poses: dict[str, Pose],
+    kind: str,
+) -> Anchor:
+    """Return an anchor of a chosen kind for an object, keeping it as close to where it is as the kind allows.
+
+    On the floor or the ceiling it keeps its spot and turn; free in the room it also keeps its height.
+    Against a wall it goes against the nearest wall, at its height. On an object it lands in the top slot
+    of the highest host under it. A kind that can't be used there raises a ValueError.
+    """
+
+    pose = poses[item.id]
+    rotation = round(math.degrees(pose.yaw)) % 360
+    x, y = round(pose.x, 6), round(pose.y, 6)
+
+    if kind == "floor":
+        return FloorAnchor(x, y, rotation)
+    if kind == "ceiling":
+        return CeilingAnchor(x, y, rotation)
+    if kind == "free":
+        return FreeAnchor(x, y, round(pose.z, 6), rotation)
+    if kind == "wall":
+        back = catalog.describe(item.prefab, item.params).footprint[3]
+        anchor = wall_anchor(layout, back, pose.x, pose.y, math.inf)
+        if anchor is None:
+            raise ValueError(f"There's no wall next to {item.id} to put it against")
+        return replace(anchor, height=round(pose.z, 6))
+    if kind == "object":
+        allowed = [host for host in hosts if host.id not in resting_on(item.id, hosts)]
+        anchor = surface_anchor(catalog, allowed, poses, pose.x, pose.y, pose.yaw)
+        if anchor is None:
+            raise ValueError(f"There's nothing under {item.id} to put it on")
+        return anchor
+
+    raise ValueError(f"An object can be attached to {', '.join(ANCHOR_KINDS)}, not to {kind}")
 
 
 def drop_anchor(

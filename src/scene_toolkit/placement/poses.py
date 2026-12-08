@@ -1,7 +1,8 @@
 """Works out where every object ends up in the world, from its anchor.
 
-An object on the floor is simply where its anchor says. An object against a wall stands
+An object on the floor, or free in the room, is simply where its anchor says. An object against a wall stands
 with its back against the wall's face, so its depth comes from the prefab's footprint.
+An object on the ceiling hangs with its top against it, so its height comes from the prefab.
 An object anchored to another object follows that object, so the other object is worked out first.
 Anchors that go round in a circle are refused.
 """
@@ -12,7 +13,14 @@ from dataclasses import dataclass
 import numpy as np
 
 from scene_toolkit.layout.layout_file import Layout
-from scene_toolkit.layout.placed_objects import FloorAnchor, ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import (
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+)
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 
 
@@ -52,6 +60,11 @@ def resolve_poses(layout: Layout, objects: list[PlacedObject], catalog: PrefabCa
         anchor = item.anchor
         if isinstance(anchor, FloorAnchor):
             pose = Pose(anchor.x, anchor.y, 0.0, math.radians(anchor.rotation))
+        elif isinstance(anchor, FreeAnchor):
+            pose = Pose(anchor.x, anchor.y, anchor.z, math.radians(anchor.rotation))
+        elif isinstance(anchor, CeilingAnchor):
+            top = catalog.describe(item.prefab, item.params).height
+            pose = Pose(anchor.x, anchor.y, layout.ceiling_height - anchor.gap - top, math.radians(anchor.rotation))
         elif isinstance(anchor, WallAnchor):
             pose = pose_against_wall(layout, anchor, catalog.describe(item.prefab, item.params).footprint)
         else:
@@ -89,7 +102,7 @@ def pose_against_wall(layout: Layout, anchor: WallAnchor, footprint: tuple[float
     # Turn the object so its +y side points back at the wall.
     yaw = math.atan2(out_x, -out_y)
 
-    return Pose(x, y, 0.0, yaw)
+    return Pose(x, y, anchor.height, yaw)
 
 
 def pose_on_object(anchor: ObjectAnchor, host_pose: Pose, host: PlacedObject, catalog: PrefabCatalog) -> Pose:

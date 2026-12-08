@@ -7,7 +7,14 @@ import pytest
 
 from egghunt.task.task_scene import egghunt_catalog
 from scene_toolkit.layout.layout_file import Layout, Node, Wall
-from scene_toolkit.layout.placed_objects import FloorAnchor, ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import (
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+)
 from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 
@@ -84,3 +91,28 @@ def test_anchors_going_round_in_a_circle_are_refused(catalog: PrefabCatalog) -> 
 
     with pytest.raises(ValueError, match="in a circle"):
         resolve_poses(one_wall(), [first, second], catalog)
+
+
+def test_object_on_a_wall_hangs_at_its_height(catalog: PrefabCatalog) -> None:
+    cabinet = PlacedObject("cabinet1", "cabinet", WallAnchor("w1", "left", along=1.5, height=1.2))
+    pose = resolve_poses(one_wall(), [cabinet], catalog)["cabinet1"]
+
+    assert pose.z == pytest.approx(1.2)
+
+
+def test_object_on_the_ceiling_touches_it_with_its_top(catalog: PrefabCatalog) -> None:
+    mug = PlacedObject("mug1", "mug", CeilingAnchor(1.0, 2.0, 0, gap=0.1))
+    pose = resolve_poses(one_wall(), [mug], catalog)["mug1"]
+    top = catalog.describe("mug").height
+
+    # The wall is 2.5 m tall, so that's where the ceiling is.
+    assert pose.z + top == pytest.approx(2.5 - 0.1)
+    assert (pose.x, pose.y) == (1.0, 2.0)
+
+
+def test_free_object_is_where_its_anchor_says(catalog: PrefabCatalog) -> None:
+    egg = PlacedObject("egg1", "egg", FreeAnchor(1.0, 2.0, 1.5, 90))
+    pose = resolve_poses(one_wall(), [egg], catalog)["egg1"]
+
+    assert (pose.x, pose.y, pose.z) == (1.0, 2.0, 1.5)
+    assert pose.yaw == pytest.approx(math.pi / 2)

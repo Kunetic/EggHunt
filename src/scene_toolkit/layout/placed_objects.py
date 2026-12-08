@@ -2,8 +2,10 @@
 
 An object is a prefab with an id and its own settings. Its anchor ties it to something:
 - the floor: a position and a rotation;
-- a wall: a side of the wall, a distance along it, and a gap between the wall and the object's back.
-  The object faces away from the wall and follows it when the wall moves;
+- a wall: a side of the wall, a distance along it, a height above the floor, and a gap between the wall
+  and the object's back. The object faces away from the wall and follows it when the wall moves;
+- the ceiling: a position and a rotation; the object's top touches the ceiling, or hangs a gap below it;
+- nothing: a free spot anywhere in the room, at a height. A loose object there falls when the simulation starts;
 - another object: a position and rotation relative to that object, or inside one of its slots,
   like a mug on a table's top. It follows that object when it moves.
 
@@ -31,12 +33,34 @@ class WallAnchor:
 
     Along is the distance from the wall's start node to the object's middle.
     Gap is the room between the wall's face and the object's back.
+    Height is how far the object's origin is above the floor, for things hung on the wall.
     """
 
     wall: str
     side: str
     along: float
     gap: float = 0.0
+    height: float = 0.0
+
+
+@dataclass(frozen=True)
+class CeilingAnchor:
+    """A spot on the ceiling, and which way the object turns. Gap is the room between the ceiling and the object's top."""
+
+    x: float
+    y: float
+    rotation: float
+    gap: float = 0.0
+
+
+@dataclass(frozen=True)
+class FreeAnchor:
+    """A spot anywhere in the room, not tied to anything: a position with a height, and which way the object turns."""
+
+    x: float
+    y: float
+    z: float
+    rotation: float
 
 
 @dataclass(frozen=True)
@@ -53,7 +77,10 @@ class ObjectAnchor:
     slot: str | None = None
 
 
-Anchor = FloorAnchor | WallAnchor | ObjectAnchor
+Anchor = FloorAnchor | WallAnchor | CeilingAnchor | FreeAnchor | ObjectAnchor
+
+# How a ceiling anchor is marked in a file, since its fields alone look like a floor anchor's.
+CEILING_MARK = "ceiling"
 
 
 @dataclass(frozen=True)
@@ -85,8 +112,16 @@ def object_to_dict(item: PlacedObject) -> dict:
 
 
 def anchor_from_dict(data: dict) -> Anchor:
-    """Turn an anchor from a file into the right kind of anchor, by the fields it has."""
+    """Turn an anchor from a file into the right kind of anchor, by the fields it has.
 
+    A wall anchor names a wall, an object anchor an object, a ceiling anchor has "ceiling": true,
+    a free anchor has a height (z), and anything else is a floor anchor.
+    """
+
+    if data.get(CEILING_MARK):
+        return CeilingAnchor(**{name: value for name, value in data.items() if name != CEILING_MARK})
+    if "z" in data:
+        return FreeAnchor(**data)
     if "wall" in data:
         anchor = WallAnchor(**data)
         if anchor.side not in WALL_SIDES:
@@ -104,5 +139,7 @@ def anchor_to_dict(anchor: Anchor) -> dict:
     data = asdict(anchor)
     if isinstance(anchor, ObjectAnchor) and anchor.slot is None:
         del data["slot"]
+    if isinstance(anchor, CeilingAnchor):
+        data = {CEILING_MARK: True, **data}
 
     return data
