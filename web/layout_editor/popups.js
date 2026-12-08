@@ -1,4 +1,4 @@
-// Small floating boxes: the right-click menu and the properties box.
+// Small floating boxes: the right-click menu, the properties box and the file menu.
 // Only one is open at a time. Clicking anywhere outside it closes it.
 // Changes in the properties box are sent right away, so closing it never loses anything.
 
@@ -108,7 +108,7 @@ export function clearInvalid() {
 }
 
 // Replace any open box with a new, empty one.
-function openPopup(className) {
+export function openPopup(className) {
   closePopup();
   openBox = document.createElement("div");
   openBox.className = className;
@@ -135,7 +135,7 @@ function makeDraggable(box, handle) {
 }
 
 // Put a box at a screen position, moved inward when it would stick out of the window.
-function placeOnScreen(box, clientX, clientY) {
+export function placeOnScreen(box, clientX, clientY) {
   const { width, height } = box.getBoundingClientRect();
   box.style.left = `${Math.min(clientX, window.innerWidth - width - 8)}px`;
   box.style.top = `${Math.min(clientY, window.innerHeight - height - 8)}px`;

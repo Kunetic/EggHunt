@@ -10,6 +10,7 @@ export const state = {
   canUndo: false,
   canRedo: false,
   mode: "select", // "select", or a create mode: "wall", "window", "door" or "object".
+  file: null, // The open file: its kind ("layout" or "task"), name (null until saved) and whether it's unsaved.
   hasTask: false, // Whether a task file is open, so task objects and the robot's start can be edited.
   prefabs: [], // The prefabs new objects can be made from.
   objectPrefab: null, // The prefab placed in object mode.
@@ -41,6 +42,7 @@ export function applyState(serverState) {
   const objects = serverState.objects.map(placedObject);
   state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null, objects };
   state.hasTask = Boolean(serverState.task);
+  state.file = serverState.file;
   if (!state.hasTask) {
     state.objectPart = "layout";
   }

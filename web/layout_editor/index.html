@@ -42,10 +42,14 @@
         </svg>
       </button>
 
+      <span id="file-name"></span>
       <span id="status"></span>
     </header>
     <main>
-      <svg id="plan"></svg>
+      <div id="plan-pane">
+        <svg id="plan"></svg>
+        <button id="file-menu" title="File: new, load, save">☰</button>
+      </div>
       <iframe id="studio" title="MuJoCo Studio 3D view"></iframe>
     </main>
     <script type="module" src="/layout_editor/main.js"></script>

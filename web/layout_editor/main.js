@@ -13,10 +13,12 @@
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
+// The file menu (☰, file_menu.js) makes, loads and saves files; Ctrl+S saves.
 
 import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
+import { connectFileMenu, showFileName } from "./file_menu.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
 import { closePopup, isPopupOpen } from "./popups.js";
 import { PlanView } from "./view.js";
@@ -53,6 +55,7 @@ function render() {
     button.classList.toggle("active", button.dataset.part === state.objectPart);
   });
 
+  showFileName();
   document.getElementById("undo").disabled = !state.canUndo;
   document.getElementById("redo").disabled = !state.canRedo;
   svg.classList.toggle("create-mode", creating);
@@ -383,6 +386,11 @@ async function start() {
   svg.addEventListener("pointerup", onPointerUp);
   svg.addEventListener("wheel", onWheel, { passive: false });
   connectItemMenus(svg, { itemAt, setMode, deleteSelection, render });
+  connectFileMenu(() => {
+    setMode("select");
+    view.fit(state.layout);
+    render();
+  });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", render);

@@ -23,6 +23,13 @@ export async function fetchPrefabs() {
   return (await response.json()).prefabs;
 }
 
+// Fetch the names of the layout and task files that can be loaded.
+export async function fetchFiles() {
+  const response = await fetch("/api/files");
+
+  return response.json();
+}
+
 // Ask the server to perform an action, such as "add_wall" or "undo".
 // A refused action throws an error that carries the server's unchanged state.
 export async function sendAction(action, params = {}) {
