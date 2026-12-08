@@ -35,6 +35,39 @@ class ObjectState:
 
 
 @dataclass(frozen=True)
+class DoorState:
+    """A door with a leaf. Points are on the floor plan, in meters; the lever points also have a height.
+
+    The doorway runs from the hinge to where the leaf's free edge is when shut, on the face of the wall
+    the door opens to. The leaf swings toward opens_to, so it's pushed open from the other side.
+    """
+
+    id: str
+    hinge: tuple[float, float]
+    free_edge: tuple[float, float]  # Where the leaf's free edge is when the door is shut.
+    opens_to: tuple[float, float]  # Level unit direction the leaf swings to.
+    angle: float  # Radians the leaf is open; 0 when shut.
+    latched: bool
+    levers: tuple[tuple[float, float, float], ...]  # A spot near the end of the lever on each face, to press down.
+
+    @property
+    def middle(self) -> tuple[float, float]:
+        """The middle of the doorway."""
+
+        return (self.hinge[0] + self.free_edge[0]) / 2, (self.hinge[1] + self.free_edge[1]) / 2
+
+    def depth_of(self, x: float, y: float) -> float:
+        """How far a point is from the doorway toward the side the door opens to; negative on the push side."""
+
+        return (x - self.hinge[0]) * self.opens_to[0] + (y - self.hinge[1]) * self.opens_to[1]
+
+    def lever_on_push_side(self) -> tuple[float, float, float]:
+        """The lever spot on the face the door is pushed open from."""
+
+        return min(self.levers, key=lambda lever: self.depth_of(lever[0], lever[1]))
+
+
+@dataclass(frozen=True)
 class WorldState:
     """Everything the controllers know at one moment."""
 
@@ -42,6 +75,7 @@ class WorldState:
     robot: RobotState
     objects: list[ObjectState]
     floor_map: FloorMap | None = None  # Where the robot can drive; None when no map is known.
+    doors: tuple[DoorState, ...] = ()  # The doors with a leaf, which the robot may have to open.
 
     def find(self, object_id: str) -> ObjectState:
         """Return the object with this id, or raise when it isn't known."""
@@ -51,3 +85,12 @@ class WorldState:
                 return item
 
         raise ValueError(f"Unknown object {object_id}")
+
+    def find_door(self, door_id: str) -> DoorState:
+        """Return the door with this id, or raise when it isn't known."""
+
+        for door in self.doors:
+            if door.id == door_id:
+                return door
+
+        raise ValueError(f"Unknown door {door_id}")

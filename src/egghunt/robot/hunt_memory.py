@@ -21,6 +21,8 @@ class HuntMemory:
     egg_id: str | None = None  # The egg being fetched.
     approach: tuple[float, float] = (1.0, 0.0)  # The level direction the arm reaches in, for the current target.
     failed_attempts: dict[str, int] = field(default_factory=dict)  # For each egg, how many tries to fetch it failed.
+    door_id: str | None = None  # The door being opened on the way, if any.
+    approach_before_door: tuple[float, float] = (1.0, 0.0)  # The reach direction to go back to after the door.
     targets: dict[str, float] = field(default_factory=lambda: dict(STARTING_TARGETS))
     wheels: tuple[float, float] = (0.0, 0.0)  # Wanted left and right wheel speeds; reset to standing still every tick.
     sent_wheels: tuple[float, float] = (0.0, 0.0)  # The wheel speeds last sent to the robot.

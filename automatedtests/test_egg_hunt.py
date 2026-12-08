@@ -19,6 +19,7 @@ from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_world_state
 
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
+DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
 
 
@@ -125,4 +126,25 @@ def test_egg_dropped_back_on_the_table_is_fetched_again(task_scene: TaskScene) -
 
     # Let the egg come to rest, then check it's in the basket.
     mujoco.mj_step(model, data, nstep=500)
+    assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)
+
+
+def test_robot_opens_the_door_on_its_way() -> None:
+    # The egg and the basket are in the upper room; the robot starts in the lower one, behind a latched door.
+    try:
+        task_scene = load_task_scene(DOOR_TASK)
+    except FileNotFoundError as error:
+        pytest.skip(str(error))
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs, task_scene.basket.id)
+    states = set()
+
+    run_controller(
+        model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=lambda: states.add(hunt.current)
+    )
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert {"door_to_egg_press_lever", "door_to_egg_push_door"} <= states
+    assert math.degrees(data.joint("door1/hinge").qpos[0]) > 60
     assert is_inside_basket(tuple(data.body("egg1").xpos), task_scene.basket)

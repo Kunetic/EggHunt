@@ -7,16 +7,22 @@ It lets us build and test the controllers first, and add sensing later.
 import math
 
 import mujoco
+import numpy as np
 
 from egghunt.robot.stretch_model import FINGERTIP_BODIES, ROBOT_PREFIX
 from egghunt.world.floor_map import FloorMap
-from egghunt.world.world_state import ObjectState, RobotState, WorldState
+from egghunt.world.world_state import DoorState, ObjectState, RobotState, WorldState
+from scene_toolkit.scene.door_latches import DoorLatch, find_door_latches, is_latched
+
+# Meters from the middle of a lever toward its end, where the robot presses it: far enough out to turn it easily,
+# with room for the fingertips before the end, so they don't slide off.
+LEVER_PRESS_SHIFT = 0.02
 
 
 def read_world_state(
     model: mujoco.MjModel, data: mujoco.MjData, tracked: dict[str, str], floor_map: FloorMap | None = None
 ) -> WorldState:
-    """Read the robot and the tracked objects from the simulation.
+    """Read the robot, the tracked objects and the doors from the simulation.
 
     tracked maps each object's body name to its kind, for example {"egg1": "egg"}.
     The floor map doesn't change, so it's built once (see floor_map.py) and passed in.
@@ -24,8 +30,50 @@ def read_world_state(
 
     objects = [ObjectState(name, kind, tuple(data.body(name).xpos)) for name, kind in tracked.items()]
     robot = read_robot_state(data, read_holding(model, data, tracked))
+    doors = tuple(read_door(model, data, latch) for latch in find_door_latches(model))
 
-    return WorldState(time=data.time, robot=robot, objects=objects, floor_map=floor_map)
+    return WorldState(time=data.time, robot=robot, objects=objects, floor_map=floor_map, doors=doors)
+
+
+def read_door(model: mujoco.MjModel, data: mujoco.MjData, latch: DoorLatch) -> DoorState:
+    """Read a door with a leaf, as scene_toolkit's doors.py builds it.
+
+    The leaf's body sits on the hinge, and the door's own body in the middle of the doorway, turned along the wall.
+    """
+
+    hinge = data.body(f"{latch.name}/leaf").xpos
+    middle = data.body(latch.name).xpos
+    along_wall = data.body(latch.name).xmat.reshape(3, 3)[:, 0]
+
+    # The shut leaf reaches from the hinge past the doorway's middle, as far again as the hinge lies before it.
+    # The hinge sits on a face of the wall, so only its distance along the wall counts.
+    toward_free = along_wall[:2] * (1 if (middle[:2] - hinge[:2]) @ along_wall[:2] > 0 else -1)
+    half_width = abs((middle[:2] - hinge[:2]) @ along_wall[:2])
+    free_edge = hinge[:2] + toward_free * 2 * half_width
+
+    # A positive hinge angle turns the shut leaf, which points toward the free edge, about the hinge's axis.
+    axis = data.xaxis[model.joint(f"{latch.name}/hinge").id]
+    opens_to = np.cross(axis, [*toward_free, 0.0])[:2]
+
+    return DoorState(
+        id=latch.name,
+        hinge=(float(hinge[0]), float(hinge[1])),
+        free_edge=(float(free_edge[0]), float(free_edge[1])),
+        opens_to=(float(opens_to[0]), float(opens_to[1])),
+        angle=float(data.qpos[latch.hinge]),
+        latched=is_latched(data, latch),
+        levers=tuple(read_lever(data, latch.name, face) for face in (0, 1)),
+    )
+
+
+def read_lever(data: mujoco.MjData, door: str, face: int) -> tuple[float, float, float]:
+    """Return the spot to press on one face's lever: a little past its middle, toward its end."""
+
+    middle = data.geom(f"{door}/lever_{face}").xpos
+    toward_end = -data.body(f"{door}/lever").xmat.reshape(3, 3)[:, 0]  # The lever points along its -x.
+    spot = middle + toward_end * LEVER_PRESS_SHIFT
+
+    return float(spot[0]), float(spot[1]), float(spot[2])
 
 
 def read_robot_state(data: mujoco.MjData, holding: str | None) -> RobotState:

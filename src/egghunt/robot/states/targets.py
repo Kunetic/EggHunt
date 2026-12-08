@@ -34,6 +34,12 @@ def basket_position(memory: HuntMemory, world: WorldState) -> tuple[float, float
     return world.find(memory.basket_id).position
 
 
+def lever_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """The spot to press on the lever of the door being opened, on the side it's pushed from."""
+
+    return world.find_door(memory.door_id).lever_on_push_side()
+
+
 def fixed(value: float) -> NumberFn:
     """A number that's always the same."""
 
