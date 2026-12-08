@@ -3,7 +3,7 @@
 import mujoco
 import pytest
 
-from scene_toolkit.prefabs.builders.cabinet import OPENING_SHARE, build_cabinet
+from scene_toolkit.prefabs.builders.cabinet import HANDLE_GAP, OPENING_SHARE, build_cabinet
 from scene_toolkit.prefabs.prefab_loader import place_prefab
 
 SIZE = [0.8, 0.45, 0.9]
@@ -37,6 +37,28 @@ def test_each_drawer_has_a_slide_and_a_slot() -> None:
         assert model.joint(f"cabinet1/drawer_{number}_slide").type == mujoco.mjtJoint.mjJNT_SLIDE
         assert f"cabinet1/slot_drawer_{number}" in sites
     assert "cabinet1/slot_top" in sites
+
+
+def test_drawer_slots_name_their_drawer() -> None:
+    scene = mujoco.MjSpec()
+    cabinet = place_prefab(scene, build_cabinet(SIZE, 3), "cabinet1", (0.0, 0.0, 0.0), 0.0)
+
+    assert cabinet.slots["drawer_2"].moving_part == "drawer_2"
+    assert cabinet.slots["top"].moving_part is None
+
+
+def test_handle_bar_stands_off_the_front_on_posts() -> None:
+    model, data = placed_cabinet()
+    mujoco.mj_forward(model, data)
+
+    # The cabinet's front faces -y; the drawer's body sits on the front's outer face.
+    front_y = data.body("cabinet1/drawer_1").xpos[1]
+    bar = model.geom("cabinet1/drawer_1_handle")
+    bar_back_y = data.geom("cabinet1/drawer_1_handle").xpos[1] + bar.size[1]
+    assert front_y - bar_back_y == pytest.approx(HANDLE_GAP)
+    for index in (0, 1):
+        post_y = data.geom(f"cabinet1/drawer_1_handle_post_{index}").xpos[1]
+        assert bar_back_y < post_y < front_y
 
 
 def test_drawers_are_numbered_from_the_top() -> None:

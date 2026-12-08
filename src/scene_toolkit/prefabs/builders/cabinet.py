@@ -2,7 +2,8 @@
 
 The cabinet stands on the floor around its origin, with its front facing its own -y side.
 Its frame is an open-fronted box: two sides, a top, a bottom and a back.
-Each drawer is a hollow box with a handle on its front, on a slide joint. A drawer is a child
+Each drawer is a hollow box with a bar handle on its front, on a slide joint. The handle's bar stands off
+the front on two posts, with room behind it for a hand gripping the bar. A drawer is a child
 of the frame, so MuJoCo doesn't let the two collide, and the drawer can't jam.
 Drawers are numbered from the top down: drawer_1 is the top drawer.
 
@@ -19,10 +20,12 @@ PANEL = 0.018  # Meters; thickness of the frame's boards and the drawer fronts.
 DRAWER_WALL = 0.01  # Meters; thickness of a drawer's bottom, sides and back.
 GAP = 0.003  # Meters between a drawer and the frame or the next drawer.
 DRAWER_SIDE_DROP = 0.02  # Meters the drawer's sides stay below its front, so it doesn't rub the one above.
-OPENING_SHARE = 0.8  # How far a drawer can slide out, as a share of the cabinet's depth.
+OPENING_SHARE = 0.9  # How far a drawer can slide out, as a share of the cabinet's depth, like full-extension slides.
 DRAWER_DAMPING = 40.0  # Newton seconds per meter; a 20 N pull opens a drawer at about 0.5 m/s, like a hand would.
 DRAWER_FRICTION = 0.5  # Newtons; a little resistance, so a drawer stays where it was left.
-HANDLE_HALF_SIZE = (0.06, 0.012, 0.008)  # Meters; a bar across the drawer front.
+HANDLE_HALF_SIZE = (0.06, 0.006, 0.008)  # Meters; the handle's bar across the drawer front.
+HANDLE_GAP = 0.05  # Meters between the drawer front and the back of the handle's bar.
+HANDLE_POST_HALF_WIDTH = 0.006  # Meters; half the width of the posts that hold the bar at its ends.
 WOOD_DENSITY = 500.0  # Kilograms per cubic meter; MuJoCo's default is water, much too heavy for a drawer.
 SLOT_HEIGHT = 0.3  # Meters of room above the top that things put on it may use.
 
@@ -88,14 +91,29 @@ def add_drawer(
     # The front panel fills the opening, less a small gap all round, and carries the handle.
     front_half = (width / 2 - PANEL - GAP, PANEL / 2, drawer_height / 2 - GAP)
     add_box(body, f"{name}_front", Box((0, PANEL / 2, 0), front_half, 0.0), FRONT_COLOR)
-    handle = Box((0, -HANDLE_HALF_SIZE[1], 0), HANDLE_HALF_SIZE, 0.0)
-    add_box(body, f"{name}_handle", handle, HANDLE_COLOR)
+    add_handle(body, name)
 
     add_drawer_box(body, name, width, depth, drawer_height)
 
     # Give the drawer the weight of wood instead of water.
     for geom in body.geoms:
         geom.density = WOOD_DENSITY
+
+
+def add_handle(body: mujoco.MjsBody, name: str) -> None:
+    """Add a bar handle to a drawer's front: a bar across, standing off the front on a post at each end.
+
+    The bar is named "<drawer>_handle", so a robot can find it.
+    """
+
+    bar_x, bar_y, bar_z = HANDLE_HALF_SIZE
+    bar = Box((0, -HANDLE_GAP - bar_y, 0), HANDLE_HALF_SIZE, 0.0)
+    add_box(body, f"{name}_handle", bar, HANDLE_COLOR)
+
+    for index, sign in enumerate([-1, 1]):
+        post_x = sign * (bar_x - HANDLE_POST_HALF_WIDTH)
+        post = Box((post_x, -HANDLE_GAP / 2, 0), (HANDLE_POST_HALF_WIDTH, HANDLE_GAP / 2, bar_z), 0.0)
+        add_box(body, f"{name}_handle_post_{index}", post, HANDLE_COLOR)
 
 
 def add_drawer_box(body: mujoco.MjsBody, name: str, width: float, depth: float, drawer_height: float) -> None:

@@ -28,6 +28,7 @@ class Slot:
     center: np.ndarray
     rotation: np.ndarray
     half_size: np.ndarray
+    moving_part: str | None = None  # The prefab's body the slot sits on when that can move, like a drawer.
 
     def placed(self, position: tuple[float, float, float], yaw: float) -> "Slot":
         """Return the slot as it ends up when its prefab is placed at a position, turned by a yaw.
@@ -37,13 +38,15 @@ class Slot:
 
         turn = np.array([[math.cos(yaw), -math.sin(yaw), 0.0], [math.sin(yaw), math.cos(yaw), 0.0], [0.0, 0.0, 1.0]])
 
-        return Slot(self.name, np.asarray(position) + turn @ self.center, turn @ self.rotation, self.half_size)
+        center = np.asarray(position) + turn @ self.center
+        return Slot(self.name, center, turn @ self.rotation, self.half_size, self.moving_part)
 
 
 def find_slots(prefab: mujoco.MjSpec) -> dict[str, Slot]:
     """Return a prefab's slots by name, measured from the prefab's own origin.
 
-    A slot can sit on a moving part, like a drawer; it's measured with every joint at its start.
+    A slot can sit on a moving part, like a drawer; it's measured with every joint at its start,
+    and it names the body it sits on.
     """
 
     # Compile the prefab on its own and work out where all its parts are.
@@ -60,9 +63,26 @@ def find_slots(prefab: mujoco.MjSpec) -> dict[str, Slot]:
                 raise ValueError(f"Slot site '{name}' must be a box")
             slot_name = name.removeprefix(SLOT_PREFIX)
             rotation = data.site_xmat[index].reshape(3, 3).copy()
-            slots[slot_name] = Slot(slot_name, data.site_xpos[index].copy(), rotation, model.site_size[index].copy())
+            body = model.site_bodyid[index]
+            moving_part = model.body(body).name if moves(model, body) else None
+            center, half_size = data.site_xpos[index].copy(), model.site_size[index].copy()
+            slots[slot_name] = Slot(slot_name, center, rotation, half_size, moving_part)
 
     return slots
+
+
+def moves(model: mujoco.MjModel, body: int) -> bool:
+    """Tell whether a body can move within its prefab: it, or a body it hangs from, has a joint.
+
+    The prefab's top body doesn't count: a joint there, like a basket's free joint, moves the whole prefab.
+    """
+
+    while model.body_parentid[body] != 0:
+        if model.body_jntnum[body]:
+            return True
+        body = model.body_parentid[body]
+
+    return False
 
 
 def add_slot(body: mujoco.MjsBody, slot_name: str, center: tuple, half_size: tuple) -> None:
