@@ -64,11 +64,11 @@ export function propertyFields(layout, id) {
   }
 
   if (kind === "object") {
-    return objectFields(findById(layout.objects, id));
+    return objectFields(layout, findById(layout.objects, id));
   }
 
   if (kind === "volume") {
-    return volumeFields(findById(layout.volumes, id));
+    return volumeFields(layout, findById(layout.volumes, id));
   }
 
   const start = layout.robot_start;
@@ -86,9 +86,9 @@ const ANCHOR_CHOICES = [
 
 // Return an object's fields: what it's attached to, where it is relative to that, then its prefab's settings.
 // Settings can be any JSON value, like 3 drawers or a [width, depth, height] size, so they're edited as text.
-function objectFields(item) {
+function objectFields(layout, item) {
   const fields = [{ ...field("anchor_kind", "Anchor", item.anchor_kind, ""), choices: ANCHOR_CHOICES }];
-  fields.push(...anchorFields(item.anchor_kind, item.anchor));
+  fields.push(...anchorFields(layout, item.anchor_kind, item.anchor));
 
   const settings = Object.entries(item.params).map(([name, value]) => ({
     ...field(`params.${name}`, capitalize(name), formatSetting(value), ""),
@@ -101,11 +101,11 @@ function objectFields(item) {
 // Return a volume's fields: what it's attached to and where, its size, then the rules for filling it.
 // A volume that fills its slot shows the slot's size; changing it gives the volume its own size.
 // Prefabs and count are JSON, like {"egg": 1, "mug": 2} and [1, 3].
-function volumeFields(volume) {
+function volumeFields(layout, volume) {
   const [width, depth, height] = volume.size ?? volume.slot_size;
   const fields = [
     { ...field("anchor_kind", "Anchor", volume.anchor_kind, ""), choices: ANCHOR_CHOICES },
-    ...anchorFields(volume.anchor_kind, volume.anchor).map(asBottom),
+    ...anchorFields(layout, volume.anchor_kind, volume.anchor).map(asBottom),
     field("width", "Width", width, "m"),
     field("depth", "Depth", depth, "m"),
     field("height", "Height", height, "m"),
@@ -165,7 +165,7 @@ const YES_NO = [
 ];
 
 // Return the fields of an object's anchor, which depend on what it's attached to.
-function anchorFields(kind, anchor) {
+function anchorFields(layout, kind, anchor) {
   const spot = [field("x", "X", anchor.x, "m"), field("y", "Y", anchor.y, "m")];
   const rotation = field("rotation", "Rotation", anchor.rotation, "°");
 
@@ -184,11 +184,18 @@ function anchorFields(kind, anchor) {
     return [...spot, field("z", "Height", anchor.z, "m"), rotation];
   }
   if (kind === "object") {
-    const on = anchor.slot ? `${anchor.object} (${anchor.slot})` : anchor.object;
-    return [readOnly("object", "On", on), ...spot, rotation];
+    return [readOnly("object", "On", anchor.object), ...slotField(layout, anchor), ...spot, rotation];
   }
 
   return [...spot, rotation];
+}
+
+// Return the Slot choice for something resting on an object: which of the object's slots it's in,
+// like its top or one of its drawers. Choosing another slot puts it in that slot's middle.
+function slotField(layout, anchor) {
+  const host = findById(layout.objects, anchor.object);
+  if (!host?.slots.length) return [];
+  return [{ ...field("slot", "Slot", anchor.slot, ""), choices: host.slots.map((slot) => [slot, slot]) }];
 }
 
 // Show a setting as JSON, with a space after each comma of a list, like [0.8, 0.45, 0.9].

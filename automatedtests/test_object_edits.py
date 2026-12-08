@@ -122,6 +122,27 @@ def test_properties_change_the_anchor_and_settings(document, catalog) -> None:
     assert table.params == {"size": [1.0, 0.6, 0.7]}
 
 
+def test_the_slot_property_moves_an_object_into_another_slot_keeping_its_turn(document, catalog) -> None:
+    cabinet = PlacedObject("cabinet1", "cabinet", FloorAnchor(1.0, 4.0, 0))
+    egg = replace(find_object(document, "egg1"), anchor=ObjectAnchor("cabinet1", 0.1, 0.05, 90, "top"))
+    document = replace(
+        document,
+        layout=replace(document.layout, objects=[*document.layout.objects, cabinet]),
+        task=replace(document.task, objects=[document.task.objects[0], egg]),
+    )
+
+    new = set_object_properties(document, catalog, "egg1", {"slot": "drawer_2"})
+
+    assert find_object(new, "egg1").anchor == ObjectAnchor("cabinet1", 0.0, 0.0, 90, "drawer_2")
+
+
+def test_an_unknown_slot_or_an_object_on_the_floor_is_refused(document, catalog) -> None:
+    with pytest.raises(ValueError, match="table1 has no slot drawer_1; it has top"):
+        set_object_properties(document, catalog, "egg1", {"slot": "drawer_1"})
+    with pytest.raises(ValueError, match="Only something resting on an object"):
+        set_object_properties(document, catalog, "basket", {"slot": "top"})
+
+
 def test_unknown_settings_and_fields_are_refused(document, catalog) -> None:
     with pytest.raises(ValueError, match="no setting color"):
         set_object_properties(document, catalog, "table1", {"params": {"color": "red"}})

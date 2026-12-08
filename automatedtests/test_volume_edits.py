@@ -21,9 +21,17 @@ from scene_toolkit.editor.volume_edits import (
     rotate_volume,
     set_volume_anchor,
     set_volume_properties,
+    slot_size,
 )
 from scene_toolkit.layout.layout_file import load_layout
-from scene_toolkit.layout.placed_objects import CeilingAnchor, FloorAnchor, FreeAnchor, ObjectAnchor, WallAnchor
+from scene_toolkit.layout.placed_objects import (
+    CeilingAnchor,
+    FloorAnchor,
+    FreeAnchor,
+    ObjectAnchor,
+    PlacedObject,
+    WallAnchor,
+)
 from scene_toolkit.task.task_file import load_task
 
 DATA = Path(__file__).parent / "data" / "test_room"
@@ -63,6 +71,26 @@ def test_filling_a_slot_makes_a_volume_of_the_slots_size(stage, catalog) -> None
     assert volume.anchor == ObjectAnchor("table1", 0.0, 0.0, 0, "top")
     assert volume.fits_slot
     assert volume in stage.task.volumes
+
+
+def test_a_volume_filling_a_slot_moves_into_another_slot_and_takes_its_size(stage, catalog) -> None:
+    cabinet = PlacedObject("cabinet1", "cabinet", FloorAnchor(1.0, 4.0, 0))
+    stage = replace(stage, layout=replace(stage.layout, objects=[*stage.layout.objects, cabinet]))
+    stage, volume_id = fill_slot(stage, catalog, "cabinet1", "top", TASK_PART)
+
+    stage = set_volume_properties(stage, catalog, volume_id, {"slot": "drawer_1"})
+
+    volume = find_volume(stage, volume_id)
+    assert volume.anchor == ObjectAnchor("cabinet1", 0.0, 0.0, 0, "drawer_1")
+    assert volume.fits_slot
+    assert slot_size(stage, catalog, volume) == pytest.approx((0.738, 0.391, 0.252))
+
+
+def test_a_volume_cant_go_in_a_slot_its_object_lacks(stage, catalog) -> None:
+    stage, volume_id = fill_slot(stage, catalog, "table1", "top", TASK_PART)
+
+    with pytest.raises(ValueError, match="no slot drawer_1"):
+        set_volume_properties(stage, catalog, volume_id, {"slot": "drawer_1"})
 
 
 def test_the_environment_cant_fill_a_tasks_objects(stage, catalog) -> None:

@@ -16,7 +16,15 @@ from dataclasses import replace
 import numpy as np
 
 from scene_toolkit.editor.editor_session import Document
-from scene_toolkit.editor.object_edits import LAYOUT_PART, TASK_PART, Stage, all_objects, object_poses, used_item_ids
+from scene_toolkit.editor.object_edits import (
+    LAYOUT_PART,
+    TASK_PART,
+    Stage,
+    all_objects,
+    in_slot,
+    object_poses,
+    used_item_ids,
+)
 from scene_toolkit.layout.item_edits import turned
 from scene_toolkit.layout.layout_file import Layout
 from scene_toolkit.layout.placed_objects import (
@@ -221,10 +229,13 @@ def set_volume_properties(stage: Stage, catalog: PrefabCatalog, volume_id: str, 
     count is JSON like [1, 3], spacing (the room kept between objects) is a number, and random_turn
     is true or false. Gap is the anchor's gap, like the room between a wall and the volume's back.
     A size field on a volume that fills its slot gives it its own size, starting from the slot's.
+    On an object, slot moves the volume into another of the object's slots, like a cabinet's drawer;
+    one that fills its slot then fills the new one.
     """
 
     volume = find_volume(stage, volume_id)
     values = dict(values)
+    slot = values.pop("slot", None)
 
     rules = {}
     if "prefabs" in values:
@@ -245,6 +256,8 @@ def set_volume_properties(stage: Stage, catalog: PrefabCatalog, volume_id: str, 
     if isinstance(volume.anchor, WallAnchor) and "bottom" in values:
         values["height"] = values.pop("bottom")
     anchor = replace(volume.anchor, **read_numbers("volume", values, ANCHOR_FIELDS[type(volume.anchor)]))
+    if slot is not None:
+        anchor = in_slot(stage, catalog, anchor, slot)
     changed = replace(volume, anchor=anchor, **rules)
     check_volume(changed)
 

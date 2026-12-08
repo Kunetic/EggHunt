@@ -14,6 +14,7 @@ from scene_toolkit.editor.editor_session import Document
 from scene_toolkit.layout.item_edits import turned
 from scene_toolkit.layout.layout_file import Layout
 from scene_toolkit.layout.placed_objects import (
+    Anchor,
     CeilingAnchor,
     FloorAnchor,
     FreeAnchor,
@@ -150,7 +151,8 @@ def rotate_object(stage: Stage, object_id: str, rotation: float) -> Stage:
 
 
 def set_object_properties(stage: Stage, catalog: PrefabCatalog, object_id: str, values: dict) -> Stage:
-    """Change an object's anchor fields, and its prefab settings under the "params" key.
+    """Change an object's anchor fields, the slot it's in when it rests on an object, and its prefab settings
+    under the "params" key.
 
     Settings may only be ones the prefab has, and must build: a cabinet with -1 drawers is refused.
     """
@@ -158,9 +160,12 @@ def set_object_properties(stage: Stage, catalog: PrefabCatalog, object_id: str, 
     item = find_object(stage, object_id)
     values = dict(values)
     params = values.pop("params", {})
+    slot = values.pop("slot", None)
 
     numbers = read_numbers("object", values, ANCHOR_KINDS[type(item.anchor)][1])
     anchor = replace(item.anchor, **numbers)
+    if slot is not None:
+        anchor = in_slot(stage, catalog, anchor, slot)
 
     known = catalog.default_params(item.prefab)
     unknown = set(params) - set(known)
@@ -183,6 +188,22 @@ def set_object_anchor(stage: Stage, catalog: PrefabCatalog, object_id: str, kind
     anchor = anchor_of_kind(stage.layout, catalog, item, hosts, object_poses(stage, catalog), kind)
 
     return replace_object(stage, replace(item, anchor=anchor))
+
+
+def in_slot(stage: Stage, catalog: PrefabCatalog, anchor: Anchor, slot: str) -> ObjectAnchor:
+    """Return an anchor moved into another slot of the object it rests on, in the slot's middle, keeping its turn."""
+
+    if not isinstance(anchor, ObjectAnchor):
+        raise ValueError("Only something resting on an object can go in one of its slots")
+    if slot == anchor.slot:
+        return anchor
+
+    host = find_object(stage, anchor.object)
+    slots = catalog.describe(host.prefab, host.params).slots
+    if slot not in slots:
+        raise ValueError(f"{host.id} has no slot {slot}; it has {', '.join(sorted(slots)) or 'none'}")
+
+    return replace(anchor, slot=slot, x=0.0, y=0.0)
 
 
 def check_params(catalog: PrefabCatalog, prefab: str, params: dict) -> None:
