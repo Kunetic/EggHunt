@@ -12,8 +12,8 @@ others, and the hunt fails in the end.
 A shut door on the way is opened with the arm: press its lever down, push the leaf open, and drive on
 through it (see opening_door).
 An egg in a drawer is fetched from the drawer's front: the robot grips the drawer's handle and pulls the drawer
-open, picks the egg from above, and bumps the drawer shut again before leaving, since it can't turn on the spot
-beside an open drawer (see fetching_from_drawer).
+open, picks the egg from above, puts it in the robot's basket, and bumps the drawer shut again before leaving,
+since it can't turn on the spot beside an open drawer (see fetching_from_drawer).
 """
 
 from egghunt.prefabs.egg import EGG_RADIUS
@@ -109,7 +109,7 @@ DRAWER_REACH_SPEED = 0.05  # Meters per second the open fingers slide in around 
 DRAWER_GRIP_BELOW = 0.015
 EGG_LIFT_IN_DRAWER = 0.02  # Meters a gripped egg is lifted off the drawer's bottom before it's moved.
 PUSH_GAP = 0.075  # Meters in front of the drawer's front the hand comes down at before pushing the drawer shut.
-PUSH_BELOW_TOP = 0.08  # Meters below the drawer front's top the held egg is pushed at, above the handle's bar.
+PUSH_BELOW_TOP = 0.08  # Meters below the drawer front's top the grasp point comes down to, above the handle's bar.
 # Meters in front of the furniture the grasp point stops at, pushing the drawer shut: the wrist, which pushes,
 # sticks out about 5 cm past it.
 PUSH_STOP = 0.057
@@ -228,13 +228,14 @@ def putting_egg_in_robot_basket(then: str, prefix: str = "") -> Flow:
 
 
 def fetching_from_drawer() -> Flow:
-    """Return the states that fetch the egg from the memory's drawer, ending with the egg held, at driving height.
+    """Return the states that fetch the egg from the memory's drawer and put it in the robot's basket, then go on
+    with the next egg.
 
     The robot parks in front of the drawer with its hand turned to point along the drawer's front. When the drawer
     is shut, it grips the handle's bar from above and below and pulls the drawer open with the arm. Then it points
     the hand down, brings it down into the drawer in front of the egg, slides the fingers in around the egg and
-    grips it. It lifts the egg out the same way, turns the hand again and bumps the drawer shut with its wrist,
-    while the egg, held a little further back, stays clear of the drawer.
+    grips it. It lifts the egg out the same way and sets it down in the robot's basket. Then, with the hand empty,
+    it turns the hand again and bumps the drawer shut with its wrist.
     """
 
     def down(height) -> MoveLift:
@@ -305,28 +306,36 @@ def fetching_from_drawer() -> Flow:
                     down(height_above(drawer_front, EGG_RADIUS + DRAWER_CLEARANCE)),
                     {"done": "pull_egg_in"},
                 ),
-                # Pull the arm in, turn the hand along the drawer's front again, and bump the drawer shut with the wrist.
+                # Pull the arm in, straighten the hand, rise to driving height and fold the egg in over the base.
                 "pull_egg_in": (MoveArm(retracted), {"done": "straighten_with_drawer_egg"}),
-                "straighten_with_drawer_egg": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "turn_hand_to_push"}),
-                "turn_hand_to_push": (SetPose(WRIST_TURNED, WRIST_SECONDS), {"done": "reach_toward_drawer_front"}),
-                "reach_toward_drawer_front": (
-                    MoveArm(reach_from_grasp(drawer_front, -PUSH_GAP)),
-                    {"done": "lower_to_push"},
+                "straighten_with_drawer_egg": (
+                    SetPose(WRIST_STRAIGHT, WRIST_SECONDS),
+                    {"done": "rise_with_drawer_egg"},
                 ),
-                "lower_to_push": (MoveLift(height_above(drawer_front, -PUSH_BELOW_TOP)), {"done": "push_drawer_shut"}),
-                "push_drawer_shut": (
-                    MoveArm(reach_from_grasp(furniture_face, -PUSH_STOP), DRAWER_PUSH_SPEED),
-                    {"done": "rise_from_drawer"},
-                ),
-                # Rise to driving height and pull the arm in; stow_with_egg folds the egg in, to put it in the
-                # robot's basket.
-                "rise_from_drawer": (
+                "rise_with_drawer_egg": (
                     MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))),
-                    {"done": "retract_from_drawer"},
+                    {"done": "stow_drawer_egg"},
                 ),
-                "retract_from_drawer": (MoveArm(retracted), {"done": "stow_with_egg"}),
+                "stow_drawer_egg": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "drawer_tilt_held_egg"}),
             }
         ),
+        # Set the egg down in the robot's basket before shutting the drawer, so the hand is free to push.
+        **putting_egg_in_robot_basket(then="turn_hand_to_push", prefix="drawer_"),
+        # Turn the closed hand along the drawer's front, and bump the drawer shut with the wrist.
+        "turn_hand_to_push": (
+            SetPose({**WRIST_TURNED, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
+            {"done": "reach_toward_drawer_front"},
+        ),
+        "reach_toward_drawer_front": (MoveArm(reach_from_grasp(drawer_front, -PUSH_GAP)), {"done": "lower_to_push"}),
+        "lower_to_push": (MoveLift(height_above(drawer_front, -PUSH_BELOW_TOP)), {"done": "push_drawer_shut"}),
+        "push_drawer_shut": (
+            MoveArm(reach_from_grasp(furniture_face, -PUSH_STOP), DRAWER_PUSH_SPEED),
+            {"done": "rise_from_drawer"},
+        ),
+        # Rise to driving height, pull the arm in and fold the hand in, open for the next egg.
+        "rise_from_drawer": (MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))), {"done": "retract_from_drawer"}),
+        "retract_from_drawer": (MoveArm(retracted), {"done": "stow_after_drawer"}),
+        "stow_after_drawer": (SetPose({**WRIST_STOWED, **GRIPPER_OPENED}, WRIST_SECONDS), {"done": "choose_egg"}),
     }
 
 

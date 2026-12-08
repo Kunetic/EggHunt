@@ -181,7 +181,7 @@ def test_world_state_shows_the_drawers() -> None:
     assert drawer.out_of_furniture(2.0, face_y - 0.1) == pytest.approx(0.1)
 
 
-def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it() -> None:
+def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it_with_the_egg_in_its_basket() -> None:
     # The egg lies in the cabinet's middle drawer, against the room's far wall.
     task_scene = load_or_skip(DRAWER_TASK)
     model = task_scene.spec.compile()
@@ -190,9 +190,14 @@ def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it() -> None:
     states = set()
     tilts = []
     widest = [0.0]
+    in_basket_while_shutting = set()
 
     def note() -> None:
         states.add(hunt.current)
+        if hunt.current == "push_drawer_shut":
+            robot = read_robot_state(data, holding=None)
+            egg = tuple(data.body("egg1").xpos)
+            in_basket_while_shutting.add(is_inside_robot_basket(egg, robot.basket_floor, robot.yaw))
         tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
         widest[0] = max(widest[0], data.joint("cabinet1/drawer_2_slide").qpos[0])
 
@@ -200,6 +205,7 @@ def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it() -> None:
 
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
     assert {"pull_drawer", "reach_around_drawer_egg", "push_drawer_shut"} <= states
+    assert in_basket_while_shutting == {True}
     assert widest[0] > 0.35
     assert data.joint("cabinet1/drawer_2_slide").qpos[0] < 0.03
     assert max(tilts) < 5
