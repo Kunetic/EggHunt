@@ -11,6 +11,9 @@ Ideally code blocks consist of 3 to 10 closely related lines of code, avoid code
 - Add an empty line before the final return statement of a function.
 - Ensure there is an empty line both before and after each code block.
 - Ensure there is a space before and after operators like: =, <, >, | etc.
+- Put one empty line before every comment that starts a new group of code lines, 
+  except when the comment is the first line inside a block or bracket,
+  no trialing spaces.
 
 # NAMING
 - Name files for what they do: gripper_controller.py, reward_gait.py, joint_state_monitor.py.
