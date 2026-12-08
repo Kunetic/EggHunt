@@ -1,4 +1,6 @@
 // Draws a layout in top view as SVG, and handles panning and zooming.
+// Items outside the active layer are locked: they can't be clicked. While the environment is edited,
+// the shown task's objects and the robot's start are also faded, so it's clear they're only shown.
 // World coordinates are meters with y pointing up.
 // Screen coordinates are pixels inside the SVG with y pointing down.
 
@@ -74,8 +76,10 @@ export class PlanView {
   }
 
   // Redraw everything. The selection is highlighted; the preview line shows a wall being drawn.
-  render(layout, selection, previewLine) {
+  // editingTask tells whether a task's layer is active, rather than the environment's.
+  render(layout, selection, previewLine, editingTask) {
     this.svg.replaceChildren();
+    this.editingTask = editingTask;
     const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
 
     this.drawGrid();
@@ -125,7 +129,7 @@ export class PlanView {
     this.addElement("line", {
       x1, y1, x2, y2,
       "stroke-width": Math.max(wall.thickness * this.scale, MIN_WALL_PIXELS),
-      class: classes("wall", wall.id === selection),
+      class: this.layered(classes("wall", wall.id === selection), false),
       "data-kind": "wall",
       "data-id": wall.id,
     });
@@ -150,7 +154,7 @@ export class PlanView {
     this.addElement("line", {
       x1, y1, x2, y2,
       "stroke-width": wallPixels + 2,
-      class: classes(`opening ${opening.type}`, opening.id === selection),
+      class: this.layered(classes(`opening ${opening.type}`, opening.id === selection), false),
       "data-kind": "opening",
       "data-id": opening.id,
     });
@@ -187,7 +191,7 @@ export class PlanView {
 
     this.addElement("polygon", {
       points: points.join(" "),
-      class: objectClasses("object", item, selection),
+      class: this.layered(objectClasses("object", item, selection), item.part === "task"),
       "data-kind": "object",
       "data-id": item.id,
     });
@@ -213,7 +217,7 @@ export class PlanView {
       cx: centerX,
       cy: centerY,
       r: OBJECT_DOT_RADIUS,
-      class: objectClasses("object-dot", item, selection),
+      class: this.layered(objectClasses("object-dot", item, selection), item.part === "task"),
       "data-kind": "object",
       "data-id": item.id,
     });
@@ -230,11 +234,11 @@ export class PlanView {
       cx: centerX,
       cy: centerY,
       r: ROBOT_RADIUS * this.scale,
-      class: classes("robot", selection === "robot"),
+      class: this.layered(classes("robot", selection === "robot"), true),
       "data-kind": "robot",
       "data-id": "robot",
     });
-    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: "robot-heading" });
+    this.addElement("line", { x1: centerX, y1: centerY, x2: tipX, y2: tipY, class: this.layered("robot-heading", true) });
   }
 
   // Draw a handle for turning the selected object or the robot's start spot:
@@ -285,7 +289,7 @@ export class PlanView {
       y: centerY - size / 2,
       width: size,
       height: size,
-      class: classes("node", marked),
+      class: this.layered(classes("node", marked), false),
       "data-kind": "node",
       "data-id": node.id,
     });
@@ -297,6 +301,14 @@ export class PlanView {
     const [x2, y2] = this.toScreen(...end);
 
     this.addElement("line", { x1, y1, x2, y2, class: "preview" });
+  }
+
+  // Add the layer classes to an item's classes: "locked" when it's outside the active layer,
+  // and also "faded" for a task's items while the environment is edited.
+  layered(base, inTask) {
+    if (inTask === this.editingTask) return base;
+
+    return inTask ? `${base} faded locked` : `${base} locked`;
   }
 
   // Create an SVG element with the given attributes and add it to the drawing.

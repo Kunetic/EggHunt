@@ -16,18 +16,25 @@
         </button>
 
         <div class="menu-anchor">
-          <button id="create" title="Create walls, windows, doors and objects"><span id="create-label">Create</span><span>▾</span></button>
+          <button id="create" title="Create things in the active layer"><span id="create-label">Create</span><span>▾</span></button>
           <div id="create-menu" class="menu" hidden>
-            <button data-create="wall">Wall <kbd>W</kbd></button>
-            <button data-create="window">Window <kbd>N</kbd></button>
-            <button data-create="door">Door <kbd>D</kbd></button>
-            <div class="menu-heading">
-              Objects
-              <span id="object-part" class="part-toggle" title="Put new objects in the layout or the task">
-                <button data-part="layout">Layout</button><button data-part="task">Task</button>
-              </span>
+            <div id="structure-entries">
+              <button data-create="wall">Wall <kbd>W</kbd></button>
+              <button data-create="window">Window <kbd>N</kbd></button>
+              <button data-create="door">Door <kbd>D</kbd></button>
             </div>
+            <div class="menu-heading">Objects</div>
             <div id="object-entries"></div>
+          </div>
+        </div>
+
+        <!-- The layer switcher: edit the environment, or pick a task to edit (see layers.js). -->
+        <div class="layer-switch">
+          <button id="layer-environment" title="Edit walls, doors, windows and furniture">Environment</button>
+          <div id="task-anchor" class="menu-anchor">
+            <button id="layer-task" title="Pick a task to edit, or make one">
+              <span id="layer-task-label">Task: none</span><span>▾</span>
+            </button>
           </div>
         </div>
 
@@ -45,6 +52,7 @@
         </button>
 
         <span id="file-name"></span>
+        <span id="unsaved-mark" title="Unsaved changes">•</span>
         <div id="file-anchor" class="menu-anchor">
           <button id="file-menu" class="icon-button" title="File: new, load, save">
             <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>

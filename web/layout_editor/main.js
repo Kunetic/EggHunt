@@ -9,16 +9,19 @@
 //   Wall: click twice to draw a wall and keep clicking to draw connected walls, or drag for a single wall.
 //         Esc or right-click ends the chain.
 //   Window and Door: click on a wall to put one there.
-//   Object: click to put down an object of the chosen prefab, in the layout or (with a task open) the task.
+//   Object: click to put down an object of the chosen prefab, in the active layer.
 //           Like a dragged object, it lands on what it's put on: a table's top, against a wall, or the floor.
 // The select button, Esc or right-click (when no wall chain is active) goes back to select mode.
 // In every mode: middle-drag or Space+drag pans, the mouse wheel zooms, Delete removes the selection.
-// The file menu (☰, file_menu.js) makes, loads and saves files; Ctrl+S saves.
+// The file menu (☰, file_menu.js) makes, opens and saves environments; Ctrl+S saves.
+// The layer switcher (layers.js) picks what's edited: the environment, or one of its tasks.
+// Only the active layer can be selected and changed; walls, doors and windows only in the environment layer.
 
 import { fetchConfig, fetchPrefabs, fetchState } from "./api.js";
 import { previewLayout } from "./drag_preview.js";
 import { applyState, onActionDone, runAction, state } from "./editor_state.js";
 import { connectFileMenu, showFileName } from "./file_menu.js";
+import { connectLayers, showLayers } from "./layers.js";
 import { connectItemMenus, openProperties, refreshProperties } from "./item_menus.js";
 import { closePopup, isPopupOpen } from "./popups.js";
 import { PlanView } from "./view.js";
@@ -30,6 +33,7 @@ const ZOOM_STEP = 1.1;
 const DRAGGABLE_KINDS = ["node", "wall", "opening", "opening-end", "object", "robot", "rotate"];
 const CREATE_LABELS = { wall: "Wall", window: "Window", door: "Door" };
 const SHORTCUTS = { s: "select", w: "wall", n: "window", d: "door" };
+const STRUCTURE_MODES = ["wall", "window", "door"]; // Create modes for the environment layer only.
 
 const svg = document.getElementById("plan");
 const createMenu = document.getElementById("create-menu");
@@ -43,19 +47,18 @@ function render() {
     return;
   }
 
-  view.render(state.preview ?? state.layout, state.selection, previewLine());
+  const editingTask = state.layers.active === "task";
+  view.render(state.preview ?? state.layout, state.selection, previewLine(), editingTask);
 
   // The select button lights up in select mode; the Create button shows the active create mode.
   const creating = state.mode !== "select";
   document.getElementById("select").classList.toggle("active", !creating);
   document.getElementById("create").classList.toggle("active", creating);
   document.getElementById("create-label").textContent = creating ? `Create: ${createLabel()}` : "Create";
-  document.getElementById("object-part").hidden = !state.hasTask;
-  document.querySelectorAll("[data-part]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.part === state.objectPart);
-  });
+  document.getElementById("structure-entries").hidden = editingTask;
 
   showFileName();
+  showLayers();
   document.getElementById("undo").disabled = !state.canUndo;
   document.getElementById("redo").disabled = !state.canRedo;
   svg.classList.toggle("create-mode", creating);
@@ -83,7 +86,12 @@ function previewLine() {
 // ---------- Modes and selection ----------
 
 // Switch to select mode or one of the create modes; object mode also needs the prefab to place.
+// Walls, doors and windows belong to the environment, so their modes do nothing while editing a task.
 function setMode(mode, prefab = null) {
+  if (STRUCTURE_MODES.includes(mode) && state.layers.active === "task") {
+    return;
+  }
+
   state.mode = mode;
   state.objectPrefab = prefab;
   state.chainStart = null;
@@ -192,7 +200,7 @@ async function onPointerUp(event) {
   } else if (gesture?.type === "create-press" && state.mode === "wall") {
     await finishWallPress(gesture, world);
   } else if (gesture?.type === "create-press" && !gesture.moved && state.mode === "object") {
-    const params = { prefab: state.objectPrefab, point: world, snap_radius: snapRadius(), part: state.objectPart };
+    const params = { prefab: state.objectPrefab, point: world, snap_radius: snapRadius() };
     await runAction("add_object", params);
   } else if (gesture?.type === "create-press" && !gesture.moved) {
     await runAction("add_opening", { type: state.mode, point: world, snap_radius: snapRadius() });
@@ -345,13 +353,6 @@ function fillObjectEntries() {
   }
 }
 
-// Choose whether new objects go in the layout or the task, keeping the Create menu open.
-function setObjectPart(event) {
-  event.stopPropagation();
-  state.objectPart = event.currentTarget.dataset.part;
-  render();
-}
-
 // Make the first letter a capital.
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -391,6 +392,7 @@ async function start() {
     view.fit(state.layout);
     render();
   });
+  connectLayers(() => setMode("select")); // A new layer starts in select mode, with nothing selected.
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("resize", render);
@@ -401,7 +403,6 @@ async function start() {
   createMenu.querySelectorAll("[data-create]").forEach((option) => {
     option.addEventListener("click", () => setMode(option.dataset.create));
   });
-  createMenu.querySelectorAll("[data-part]").forEach((option) => option.addEventListener("click", setObjectPart));
   document.addEventListener("pointerdown", (event) => {
     if (!event.target.closest(".menu-anchor")) {
       createMenu.hidden = true;

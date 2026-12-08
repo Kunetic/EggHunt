@@ -107,6 +107,86 @@ export function clearInvalid() {
   openBox?.querySelector(".message")?.replaceChildren();
 }
 
+// Open a box hanging below a toolbar button's anchor, lined up with its left or right edge.
+// The anchor is the element around the button; the page's styles place the box, like the Create menu.
+export function openDropBox(anchor, align, className) {
+  return openPopup(`${className} drop-box align-${align}`, anchor);
+}
+
+// Ask for a name in a box below a toolbar button: a text field, Cancel and a main button like Save.
+// Enter presses the main button and Esc or Cancel closes the box. send(name) does the work and
+// returns null when it worked, or the reason it was refused, which is shown under the field.
+export function askName(anchor, align, { title, value, placeholder, buttonLabel, send }) {
+  const box = openDropBox(anchor, align, "properties name-box");
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  box.appendChild(heading);
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.value = value;
+  input.placeholder = placeholder;
+  box.appendChild(input);
+
+  const message = document.createElement("div");
+  message.className = "message";
+  box.appendChild(message);
+
+  const submit = async () => {
+    const reason = await send(input.value.trim());
+    if (reason === null) {
+      closePopup();
+    } else {
+      message.textContent = reason;
+      input.classList.add("invalid");
+    }
+  };
+
+  const buttons = document.createElement("div");
+  buttons.className = "dialog-buttons";
+  buttons.append(dialogButton("Cancel", closePopup), dialogButton(buttonLabel, submit, true));
+  box.appendChild(buttons);
+
+  input.addEventListener("keydown", (event) => event.key === "Enter" && submit());
+  input.focus();
+  input.select();
+}
+
+// Make a button for the bottom row of a box; the main one stands out.
+function dialogButton(label, action, main = false) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.classList.toggle("main", main);
+  button.addEventListener("click", action);
+
+  return button;
+}
+
+// Add an entry to a menu box: a label, an optional shortcut, and an action run after the box closes.
+// A disabled entry is shown but does nothing; a checked one gets a mark.
+export function addMenuEntry(box, label, action, { disabled = false, checked = false, shortcut = "", title = "" } = {}) {
+  const button = document.createElement("button");
+  button.innerHTML = shortcut ? `${label} <kbd>${shortcut}</kbd>` : label;
+  button.disabled = disabled;
+  button.title = title;
+  button.classList.toggle("checked", checked);
+  button.addEventListener("click", () => {
+    closePopup();
+    action();
+  });
+  box.appendChild(button);
+
+  return button;
+}
+
+// Add a heading or a dividing line to a menu box.
+export function addMenuHeading(box, text = "") {
+  const heading = document.createElement("div");
+  heading.className = "menu-heading";
+  heading.textContent = text;
+  box.appendChild(heading);
+}
+
 // Replace any open box with a new, empty one, added to the page or to another element.
 export function openPopup(className, parent = document.body) {
   closePopup();

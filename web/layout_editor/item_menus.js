@@ -1,6 +1,7 @@
 // The right-click menu and the properties box for items in the top view.
 // Right-clicking an item selects it and offers Properties and Delete.
-// Right-clicking empty space offers the create modes for walls, windows and doors.
+// Right-clicking empty space offers the create modes for walls, windows and doors in the environment layer.
+// Items outside the active layer can't be clicked at all (see view.js), so they get no menu.
 // The editor also opens the properties box when an item is double-clicked.
 // These only work in select mode.
 
@@ -24,12 +25,15 @@ function showItemMenu(event, itemAt, setMode, deleteSelection, render) {
   const item = itemAt(event.clientX, event.clientY);
   const [x, y] = [event.clientX, event.clientY];
 
+  // Empty space offers walls, windows and doors, which only the environment layer has.
   if (!item) {
-    showMenu(x, y, [
-      { label: "Wall", shortcut: "W", action: () => setMode("wall") },
-      { label: "Window", shortcut: "N", action: () => setMode("window") },
-      { label: "Door", shortcut: "D", action: () => setMode("door") },
-    ]);
+    if (state.layers.active === "environment") {
+      showMenu(x, y, [
+        { label: "Wall", shortcut: "W", action: () => setMode("wall") },
+        { label: "Window", shortcut: "N", action: () => setMode("window") },
+        { label: "Door", shortcut: "D", action: () => setMode("door") },
+      ]);
+    }
     return;
   }
 

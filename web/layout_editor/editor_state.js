@@ -10,11 +10,10 @@ export const state = {
   canUndo: false,
   canRedo: false,
   mode: "select", // "select", or a create mode: "wall", "window", "door" or "object".
-  file: null, // The open file: its kind ("layout" or "task"), name (null until saved) and whether it's unsaved.
-  hasTask: false, // Whether a task file is open, so task objects and the robot's start can be edited.
+  file: null, // The open environment: its name (null until saved) and whether it has unsaved changes.
+  layers: null, // The active layer ("environment" or "task"), the shown task, and the environment's tasks.
   prefabs: [], // The prefabs new objects can be made from.
   objectPrefab: null, // The prefab placed in object mode.
-  objectPart: "layout", // Whether new objects go in the layout or the task.
   selection: null,
   chainStart: null, // World point where the next wall starts while drawing connected walls.
   cursor: null, // Mouse position in world meters.
@@ -33,19 +32,16 @@ export function onActionDone(listener) {
   listeners.push(listener);
 }
 
-// Take over the layout, task and undo/redo state the server sent.
-// The robot's start spot lives in the task file, but the top view treats it like any other item,
-// so it's added to the layout here. Without a task file there is no robot start to show.
-// The layout's objects are swapped for the server's description of every object, layout and task alike,
+// Take over the environment, the shown task, the layers and the undo/redo state the server sent.
+// The robot's start spot lives in the task, but the top view treats it like any other item,
+// so it's added to the layout here. Without a shown task there is no robot start to show.
+// The layout's objects are swapped for the server's description of every shown object, environment and task alike,
 // since only the server knows where each one ends up and how big it is.
 export function applyState(serverState) {
   const objects = serverState.objects.map(placedObject);
   state.layout = { ...serverState.layout, robot_start: serverState.task?.robot_start ?? null, objects };
-  state.hasTask = Boolean(serverState.task);
   state.file = serverState.file;
-  if (!state.hasTask) {
-    state.objectPart = "layout";
-  }
+  state.layers = serverState.layers;
   state.canUndo = serverState.can_undo;
   state.canRedo = serverState.can_redo;
 
@@ -64,6 +60,18 @@ function placedObject(described) {
   const baseRotation = rotation - (described.anchor.rotation ?? 0);
 
   return { ...described, x: described.pose.x, y: described.pose.y, rotation, baseRotation };
+}
+
+// Tell whether an item can be selected and edited in the active layer: the environment's walls, doors,
+// windows and furniture in the environment layer; the task's objects and the robot's start in a task's layer.
+export function isEditable(layout, id) {
+  const editingTask = state.layers.active === "task";
+  if (id === "robot") return editingTask;
+
+  const item = layout.objects.find((candidate) => candidate.id === id);
+  const inTask = item?.part === "task";
+
+  return inTask === editingTask;
 }
 
 // Send an action to the server and show the result. Returns the action's result, or null when refused.

@@ -85,26 +85,90 @@ body {
   width: 170px;
 }
 
+/* Toolbar labels stay on one line; when the toolbar gets crowded, the environment's name shrinks instead. */
+.toolbar-half > *,
+.toolbar-half button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 #file-name {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: 10px;
   color: #aaa;
 }
 
-/* The file menu button sits at the right end of the top view's half,
-   and its boxes open below it, right-aligned, so they stay over the top view. */
+#unsaved-mark {
+  margin-left: -2px;
+  color: #aaa;
+}
+
+/* The file menu button sits at the right end of the top view's half. */
 #file-anchor {
   margin-left: auto;
 }
 
-/* More specific than .menu, whose left edge would win otherwise. */
-#file-anchor > .file-box {
+/* Boxes that hang below a toolbar button, like the file menu and the task menu,
+   lined up with the button's left or right edge. More specific than .menu, whose own placement would win. */
+.menu-anchor > .drop-box {
   position: absolute;
   top: calc(100% + 4px);
-  right: 0;
-  left: auto;
   z-index: 20;
   width: max-content; /* Without this it would shrink to the button's width. */
   white-space: nowrap;
+}
+
+.menu-anchor > .drop-box.align-left {
+  left: 0;
+  right: auto;
+}
+
+.menu-anchor > .drop-box.align-right {
+  left: auto;
+  right: 0;
+}
+
+/* The layer switcher: two buttons joined into one control. */
+.layer-switch {
+  display: flex;
+}
+
+.layer-switch button {
+  padding: 4px 12px;
+  border: 1px solid #555;
+  background: #3a3c42;
+  color: #ddd;
+  cursor: pointer;
+}
+
+#layer-environment {
+  border-radius: 4px 0 0 4px;
+}
+
+#layer-task {
+  display: flex;
+  gap: 8px;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+/* Menus below toolbar buttons leave room on the left for a mark at the picked entry, like the shown task. */
+.drop-box.menu button {
+  position: relative;
+  padding-left: 24px;
+}
+
+.drop-box.menu button.checked::before {
+  content: "✓";
+  position: absolute;
+  left: 8px;
+}
+
+.drop-box.menu .menu-heading {
+  padding-left: 24px;
 }
 
 #status {
@@ -157,7 +221,7 @@ body {
   background: #4a6fa5;
 }
 
-/* The Objects heading in the Create menu, with the Layout / Task choice for new objects. */
+/* Headings and dividing lines in menus, like Objects in the Create menu. */
 .menu-heading {
   display: flex;
   justify-content: space-between;
@@ -169,30 +233,12 @@ body {
   color: #999;
 }
 
-/* A list that starts with a heading, like the file menu's Load list, needs no line above it. */
-.menu-heading:first-child {
+/* A list that starts with a heading, like the file menu's Open list, needs no line above it.
+   Neither does the Objects heading when the walls, doors and windows above it are hidden. */
+.menu-heading:first-child,
+#structure-entries[hidden] + .menu-heading {
   margin-top: 0;
   border-top: none;
-}
-
-.part-toggle {
-  display: flex;
-}
-
-.part-toggle[hidden] {
-  display: none;
-}
-
-.menu .part-toggle button {
-  padding: 1px 6px;
-  border: 1px solid #555;
-  border-radius: 0;
-  color: #999;
-}
-
-.menu .part-toggle button.active {
-  background: #4a6fa5;
-  color: #fff;
 }
 
 .menu button:disabled {
@@ -204,8 +250,17 @@ body {
   background: none;
 }
 
-.file-name-box input {
+.name-box input {
   width: 200px;
+}
+
+/* Items outside the active layer can't be clicked; a task's items are faded while the environment is edited. */
+.locked {
+  pointer-events: none;
+}
+
+.faded {
+  opacity: 0.35;
 }
 
 kbd {
