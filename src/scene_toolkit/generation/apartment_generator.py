@@ -38,6 +38,7 @@ class GeneratedApartment:
     tries: int  # How many plans were tried before this one worked.
     l_shape: bool
     window_sides: int
+    front_door: str  # The id of the front door's opening.
 
 
 def generate_apartment(
@@ -58,7 +59,9 @@ def generate_apartment(
         built = settle_doors(plan, doors, windows, turn, settings, wall_height, seed, door_check)
         if built:
             layout, rooms = built
-            return GeneratedApartment(layout, rooms, seed, tries, plan.l_shape, len(plan.window_sides))
+            # The front door is planned before any back door, and an outside door has no second room.
+            front_door = next(door.id for door in doors if door.rooms[1] is None)
+            return GeneratedApartment(layout, rooms, seed, tries, plan.l_shape, len(plan.window_sides), front_door)
 
     raise ValueError(
         f"Seed {seed}: no apartment met the settings in {settings.max_tries} tries; "

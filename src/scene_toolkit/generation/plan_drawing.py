@@ -7,6 +7,7 @@ The pictures are plain SVG inside a plain HTML page, so any browser shows them w
 """
 
 import html
+import math
 
 from scene_toolkit.generation.apartment_generator import GeneratedApartment
 from scene_toolkit.generation.furniture_space import footprint_rect
@@ -15,8 +16,10 @@ from scene_toolkit.layout.layout_file import Layout, Opening, Wall
 from scene_toolkit.layout.placed_objects import ObjectAnchor
 from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
+from scene_toolkit.task.task_file import RobotStart
 
 SCALE = 32  # Pixels per meter.
+ROBOT_RADIUS = 0.26  # Meters; the robot's start is drawn as a circle this size.
 PADDING = 20  # Pixels around the drawing.
 ROOM_COLORS = {
     "living": "#f3e7c9",
@@ -29,8 +32,8 @@ ROOM_COLORS = {
 }
 
 
-def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog) -> str:
-    """Return an SVG picture of an apartment seen from above, with its furniture."""
+def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog, start: RobotStart | None = None) -> str:
+    """Return an SVG picture of an apartment seen from above, with its furniture and where the robot starts."""
 
     layout = apartment.layout
     xs = [node.x for node in layout.nodes.values()]
@@ -46,6 +49,7 @@ def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog) -> str
     parts += [draw_wall(layout, wall, at) for wall in layout.walls]
     parts += [draw_opening(layout, walls[opening.wall], opening, at) for opening in layout.openings]
     parts += draw_furniture(layout, catalog, at)
+    parts += [draw_start(start, at)] if start else []
     size = (round(width * SCALE + 2 * PADDING), round(depth * SCALE + 2 * PADDING))
 
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size[0]}" height="{size[1]}">{"".join(parts)}</svg>'
@@ -178,11 +182,30 @@ def svg_rect(rect, at, style: str) -> str:
     return f'<rect x="{left}" y="{top}" width="{round(right - left, 1)}" height="{round(bottom - top, 1)}" {style}/>'
 
 
-def review_page(apartments: list[GeneratedApartment], folders: list[str], catalog: PrefabCatalog) -> str:
+def draw_start(start: RobotStart, at) -> str:
+    """Draw where the robot starts: a circle its size, with a line to the way it faces."""
+
+    x, y = at(start.x, start.y)
+    heading = math.radians(start.rotation)
+    tip = at(start.x + ROBOT_RADIUS * math.cos(heading), start.y + ROBOT_RADIUS * math.sin(heading))
+    color = 'stroke="#e07b00" stroke-width="2"'
+
+    return (
+        f'<circle cx="{x}" cy="{y}" r="{ROBOT_RADIUS * SCALE:.1f}" fill="#ffb347" fill-opacity="0.6" {color}/>'
+        f'<line x1="{x}" y1="{y}" x2="{tip[0]}" y2="{tip[1]}" {color}/>'
+    )
+
+
+def review_page(
+    apartments: list[GeneratedApartment],
+    folders: list[str],
+    catalog: PrefabCatalog,
+    starts: list[RobotStart] | None = None,
+) -> str:
     """Return a web page with every apartment's picture and a short description, in a grid."""
 
     cards = []
-    for apartment, folder in zip(apartments, folders):
+    for apartment, folder, start in zip(apartments, folders, starts or [None] * len(apartments)):
         layout = apartment.layout
         xs = [node.x for node in layout.nodes.values()]
         ys = [node.y for node in layout.nodes.values()]
@@ -195,7 +218,7 @@ def review_page(apartments: list[GeneratedApartment], folders: list[str], catalo
             f"{doors} doors, {windows} windows · {apartment.tries} tr{'ies' if apartment.tries > 1 else 'y'}"
             f"<br><code>{html.escape(folder)}</code>"
         )
-        cards.append(f'<div class="card">{draw_apartment(apartment, catalog)}<p>{caption}</p></div>')
+        cards.append(f'<div class="card">{draw_apartment(apartment, catalog, start)}<p>{caption}</p></div>')
 
     style = (
         "body{font-family:sans-serif;margin:20px;background:#fafafa}"
@@ -206,7 +229,7 @@ def review_page(apartments: list[GeneratedApartment], folders: list[str], catalo
     legend = (
         "<p>Dark walls face outside, grey walls are inside. Blue: windows. "
         "Red: doors to the outside, purple: inside doors, each drawn swung open with the arc it sweeps. "
-        "Brown: furniture; dashed green: volumes that props fill.</p>"
+        "Brown: furniture; dashed green: volumes that props fill. Orange: where the robot starts, and the way it faces.</p>"
     )
 
     return (
