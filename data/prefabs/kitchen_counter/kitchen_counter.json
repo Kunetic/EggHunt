@@ -1,0 +1,4 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.kitchen_counter:build_kitchen_counter",
+  "params": {"size": [2.4, 0.62, 0.9], "units": 4, "drawers": 3}
+}

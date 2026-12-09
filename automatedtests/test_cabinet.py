@@ -3,7 +3,8 @@
 import mujoco
 import pytest
 
-from scene_toolkit.prefabs.builders.cabinet import HANDLE_GAP, OPENING_SHARE, build_cabinet
+from scene_toolkit.prefabs.builders.cabinet import build_cabinet
+from scene_toolkit.prefabs.builders.drawers import HANDLE_GAP, OPENING_SHARE
 from scene_toolkit.prefabs.prefab_loader import place_prefab
 
 SIZE = [0.8, 0.45, 0.9]

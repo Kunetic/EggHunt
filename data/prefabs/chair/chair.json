@@ -1,0 +1,4 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.chair:build_chair",
+  "params": {"size": [0.45, 0.5, 0.9]}
+}

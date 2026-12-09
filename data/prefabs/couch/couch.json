@@ -1,0 +1,4 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.couch:build_couch",
+  "params": {"size": [2.0, 0.9, 0.85]}
+}

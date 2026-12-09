@@ -1,0 +1,4 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.bed:build_bed",
+  "params": {"size": [1.6, 2.1, 0.5], "headboard_height": 1.0}
+}
