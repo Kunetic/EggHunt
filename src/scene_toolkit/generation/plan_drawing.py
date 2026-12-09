@@ -10,16 +10,17 @@ import html
 import math
 
 from scene_toolkit.generation.apartment_generator import GeneratedApartment
-from scene_toolkit.generation.furniture_space import footprint_rect
+from scene_toolkit.generation.furniture_space import footprint_rect, turned
 from scene_toolkit.generation.room_program import PlacedRoom
 from scene_toolkit.layout.layout_file import Layout, Opening, Wall
 from scene_toolkit.layout.placed_objects import ObjectAnchor
 from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
-from scene_toolkit.task.task_file import RobotStart
+from scene_toolkit.task.task_file import RobotStart, Task
 
 SCALE = 32  # Pixels per meter.
 ROBOT_RADIUS = 0.26  # Meters; the robot's start is drawn as a circle this size.
+EGG_DOT = 4  # Pixels; the radius of the dot marking a slot eggs hide in.
 PADDING = 20  # Pixels around the drawing.
 ROOM_COLORS = {
     "living": "#f3e7c9",
@@ -32,8 +33,9 @@ ROOM_COLORS = {
 }
 
 
-def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog, start: RobotStart | None = None) -> str:
-    """Return an SVG picture of an apartment seen from above, with its furniture and where the robot starts."""
+def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog, task: Task | None = None) -> str:
+    """Return an SVG picture of an apartment seen from above, with its furniture, and a task's robot start and the
+    slots its eggs hide in."""
 
     layout = apartment.layout
     xs = [node.x for node in layout.nodes.values()]
@@ -49,7 +51,7 @@ def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog, start:
     parts += [draw_wall(layout, wall, at) for wall in layout.walls]
     parts += [draw_opening(layout, walls[opening.wall], opening, at) for opening in layout.openings]
     parts += draw_furniture(layout, catalog, at)
-    parts += [draw_start(start, at)] if start else []
+    parts += [draw_start(task.robot_start, at), *draw_egg_spots(layout, task, catalog, at)] if task else []
     size = (round(width * SCALE + 2 * PADDING), round(depth * SCALE + 2 * PADDING))
 
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size[0]}" height="{size[1]}">{"".join(parts)}</svg>'
@@ -196,16 +198,33 @@ def draw_start(start: RobotStart, at) -> str:
     )
 
 
+def draw_egg_spots(layout: Layout, task: Task, catalog: PrefabCatalog, at) -> list[str]:
+    """Draw a yellow dot in the middle of every slot a task's volume hides eggs in."""
+
+    poses = resolve_poses(layout, layout.objects, catalog)
+    pieces = {item.id: item for item in layout.objects}
+    dots = []
+    for volume in task.volumes:
+        anchor = volume.anchor
+        if isinstance(anchor, ObjectAnchor) and anchor.slot and anchor.object in pieces:
+            piece = pieces[anchor.object]
+            slot = catalog.describe(piece.prefab, piece.params).slots[anchor.slot]
+            x, y = at(*turned(slot.center[0], slot.center[1], poses[piece.id]))
+            dots.append(f'<circle cx="{x}" cy="{y}" r="{EGG_DOT}" fill="#ffd400" stroke="#8a6d00" stroke-width="1"/>')
+
+    return dots
+
+
 def review_page(
     apartments: list[GeneratedApartment],
     folders: list[str],
     catalog: PrefabCatalog,
-    starts: list[RobotStart] | None = None,
+    tasks: list[Task] | None = None,
 ) -> str:
     """Return a web page with every apartment's picture and a short description, in a grid."""
 
     cards = []
-    for apartment, folder, start in zip(apartments, folders, starts or [None] * len(apartments)):
+    for apartment, folder, task in zip(apartments, folders, tasks or [None] * len(apartments)):
         layout = apartment.layout
         xs = [node.x for node in layout.nodes.values()]
         ys = [node.y for node in layout.nodes.values()]
@@ -218,7 +237,7 @@ def review_page(
             f"{doors} doors, {windows} windows · {apartment.tries} tr{'ies' if apartment.tries > 1 else 'y'}"
             f"<br><code>{html.escape(folder)}</code>"
         )
-        cards.append(f'<div class="card">{draw_apartment(apartment, catalog, start)}<p>{caption}</p></div>')
+        cards.append(f'<div class="card">{draw_apartment(apartment, catalog, task)}<p>{caption}</p></div>')
 
     style = (
         "body{font-family:sans-serif;margin:20px;background:#fafafa}"
@@ -229,7 +248,7 @@ def review_page(
     legend = (
         "<p>Dark walls face outside, grey walls are inside. Blue: windows. "
         "Red: doors to the outside, purple: inside doors, each drawn swung open with the arc it sweeps. "
-        "Brown: furniture; dashed green: volumes that props fill. Orange: where the robot starts, and the way it faces.</p>"
+        "Brown: furniture; dashed green: volumes that props fill. Orange: where the robot starts, and the way it faces. Yellow: slots where eggs hide.</p>"
     )
 
     return (

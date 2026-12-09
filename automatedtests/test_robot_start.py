@@ -57,7 +57,7 @@ def test_the_same_apartment_gives_the_same_start():
     assert pick_robot_start(apartment, CATALOG) == pick_robot_start(apartment, CATALOG)
 
 
-def test_the_script_writes_a_start_task_for_every_apartment(tmp_path):
+def test_the_script_writes_a_hunt_task_for_every_apartment(tmp_path):
     script = PROJECT / "scripts" / "generate_layouts.py"
     subprocess.run(
         [sys.executable, str(script), "--count", "2", "--out", str(tmp_path)], check=True, capture_output=True
@@ -65,7 +65,8 @@ def test_the_script_writes_a_start_task_for_every_apartment(tmp_path):
 
     for seed in range(2):
         folder = tmp_path / f"seed_{seed}"
-        task = load_task(task_file(folder, "start"))
+        task = load_task(task_file(folder, "hunt"))
         check_task(task, load_layout(environment_file(folder)))
         assert task.seed == seed
         assert not task.objects
+        assert task.volumes
