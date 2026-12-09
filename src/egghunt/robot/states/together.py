@@ -1,6 +1,7 @@
 """Runs several states at once, like reaching with the arm while the lift lowers.
 
-Each state must move different joints. A state that's done stops being updated.
+Each state must move different joints. Every state is updated until all of them are done at once: one that's done
+early keeps holding its joints, and picks up again when its goal moves, like a reach that follows the turning wrist.
 """
 
 from egghunt.robot.hunt_memory import HuntMemory
@@ -9,22 +10,20 @@ from egghunt.world.world_state import WorldState
 
 
 class Together:
-    """Runs its states side by side, and reports "done" once all of them have."""
+    """Runs its states side by side, and reports "done" once all of them are."""
 
     def __init__(self, *states: State) -> None:
         self.states = states
-        self.running: list[State] = []
 
     def enter(self, memory: HuntMemory, world: WorldState) -> None:
         """Start every state."""
 
-        self.running = list(self.states)
-        for state in self.running:
+        for state in self.states:
             state.enter(memory, world)
 
     def update(self, memory: HuntMemory, world: WorldState) -> str | None:
-        """Update the states still running; report "done" once none is left."""
+        """Update every state; report "done" once all of them report it in the same step."""
 
-        self.running = [state for state in self.running if state.update(memory, world) != "done"]
+        outcomes = [state.update(memory, world) for state in self.states]
 
-        return None if self.running else "done"
+        return "done" if all(outcome == "done" for outcome in outcomes) else None
