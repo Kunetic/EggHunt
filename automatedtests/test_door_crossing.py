@@ -112,6 +112,21 @@ def test_open_door_is_driven_straight_through(door_world: tuple[FloorMap, DoorSt
     assert any(point == pytest.approx((middle_x, 2.55 + past)) for point in route.waypoints)
 
 
+def test_robot_in_the_doorway_after_pushing_drives_straight_on(door_world: tuple[FloorMap, DoorState]) -> None:
+    floor_map, door = door_world
+    pushed = replace(door, latched=False, angle=math.radians(20))
+    # Where the robot stands right after pushing the door open: a little past the doorway, off toward the free edge.
+    start = (door.middle[0] - 0.21, 2.55 + 0.08)
+
+    route = plan_route(floor_map, (pushed,), start, UPPER_ROOM)
+
+    assert route.door_to_open is None
+    assert route.waypoints[-1] == UPPER_ROOM
+    # Straight ahead, without turning toward the doorway's middle, to the door's width and the leaf's clearance past it.
+    past = math.dist(door.hinge, door.free_edge) + LEAF_CLEARANCE
+    assert route.waypoints[0] == pytest.approx((start[0], 2.55 + past))
+
+
 def test_robot_drives_around_the_leaf_it_pushed_open() -> None:
     # A made-up floor: a wall along y = 2.55 with a doorway from x = 2.72 to 3.58, hinged on the left, so the leaf,
     # pushed wide open, stands on the side of the upper room the robot heads to.

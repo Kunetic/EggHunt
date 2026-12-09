@@ -41,7 +41,6 @@ from egghunt.robot.states.set_pose import SetPose
 from egghunt.robot.states.targets import (
     NumberFn,
     beside,
-    door_stance,
     drawer_front,
     drop_spot,
     egg_position,
@@ -404,9 +403,9 @@ def opening_door(name: str, back_to: str) -> Flow:
     for one on its left. It reaches out beside the lever, rolls until the hand is right above it, and presses it down
     until the latch lets go. With the lever held down, it rolls on into the door until the latch can't catch again,
     lifts the hand off the lever and rolls on, pushing the door a little open with the hand: the hand is just ahead
-    of the base, so the push leans the robot back onto its wide back and hardly tips it. Then it folds the hand in
-    and backs out to where it parked; driving on, it goes straight through the doorway's middle, and its body pushes
-    the door the rest of the way.
+    of the base, so the push leans the robot back onto its wide back and hardly tips it. Then it folds the hand in.
+    It stands in the doorway by then, clear of the frame, so driving on, it goes straight ahead from there, and its
+    body pushes the door the rest of the way (see door_crossing.plan_route).
     """
 
     def door_ajar(memory: HuntMemory, world: WorldState) -> float:
@@ -453,11 +452,8 @@ def opening_door(name: str, back_to: str) -> Flow:
         step("retract_from_door"): (MoveArm(retracted), {"done": step("stow_after_door")}),
         step("stow_after_door"): (
             SetPose({**WRIST_STOWED, **GRIPPER_OPENED}, WRIST_SECONDS),
-            {"done": step("back_away_from_door")},
+            {"done": back_to},
         ),
-        # Back straight out to where it parked: off to the lever's side, driving on from right there, the robot would
-        # catch the door's frame. From the stance, the way on runs straight through the doorway's middle.
-        step("back_away_from_door"): (LineUp(door_stance), {"done": back_to}),
     }
 
 

@@ -7,7 +7,8 @@ For every doorway the path crosses, in order:
   driving straight toward the door for the last stretch;
 - the door is open enough to pass: the robot drives straight through the doorway, so its body pushes the leaf
   further open instead of catching on it. Pushing, it drives on a door's width past the doorway, and plans on around
-  the leaf it pushed open (see block_pushed_leaf);
+  the leaf it pushed open (see block_pushed_leaf). Standing in the doorway already, like right after pushing the
+  door open with its hand, the robot drives straight on from where it stands, the same way;
 - the robot comes from the side the door opens toward (the pull side), and the door isn't wide open:
   the robot can't pull doors, so the doorway counts as blocked and the path is planned around it.
 """
@@ -17,7 +18,7 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from egghunt.robot.path_planner import plan_path
-from egghunt.robot.stretch_geometry import AHEAD_SIDE_REACH, FORWARD_LEFT_SIDE_REACH
+from egghunt.robot.stretch_geometry import AHEAD_SIDE_REACH, FORWARD_LEFT_SIDE_REACH, STOWED_RADIUS
 from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState
 
@@ -56,6 +57,14 @@ class Route:
 def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, goal: Point) -> Route | None:
     """Plan a route from start to goal through the doors, or return None when there is no way."""
 
+    for door in doors:
+        if in_pushed_doorway(door, start) and door.depth_of(*goal) > 0:
+            # Drive straight on, the way the door opens, to the door's width and the leaf's clearance past it.
+            ahead = math.dist(door.hinge, door.free_edge) + LEAF_CLEARANCE - door.depth_of(*start)
+            after = (start[0] + door.opens_to[0] * ahead, start[1] + door.opens_to[1] * ahead)
+            onward = plan_route(block_pushed_leaf(floor_map, door), doors, after, goal)
+            return Route([after, *onward.waypoints], onward.door_to_open) if onward else None
+
     blocked_map = floor_map
     for _ in range(len(doors) + 1):
         path = plan_path(blocked_map, start, goal)
@@ -90,6 +99,20 @@ def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, 
         return Route([*to_before, after, *onward.waypoints], onward.door_to_open)
 
     return None
+
+
+def in_pushed_doorway(door: DoorState, point: Point) -> bool:
+    """Tell whether a spot lies in the doorway of a door pushed open, where the robot stands right after pushing it:
+    between the doorway's sides, from where the robot parks to open it up to its own radius past the doorway."""
+
+    width = math.dist(door.hinge, door.free_edge)
+    middle_x, middle_y = door.middle
+    across = (point[0] - middle_x) * (door.free_edge[0] - door.hinge[0]) / width
+    across += (point[1] - middle_y) * (door.free_edge[1] - door.hinge[1]) / width
+    depth = door.depth_of(*point)
+    pushed_open = not door.latched and door.angle >= NEARLY_SHUT
+
+    return pushed_open and abs(across) < width / 2 and -LEVER_STANCE_BACK < depth < STOWED_RADIUS
 
 
 def first_crossing(points: list[Point], doors: tuple[DoorState, ...]) -> tuple[DoorState, bool] | None:
