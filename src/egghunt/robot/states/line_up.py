@@ -14,12 +14,14 @@ ALIGN_TOLERANCE = 0.008  # Meters the arm may be off along the robot's forward d
 class LineUp:
     """Rolls until the spot lies straight out from the arm."""
 
-    def __init__(self, point: PointFn, from_grasp: bool = False) -> None:
+    def __init__(self, point: PointFn, from_grasp: bool = False, tolerance: float = ALIGN_TOLERANCE) -> None:
         """With from_grasp, the grasp point is lined up from where it really is, which suits any pose of the hand;
-        otherwise from where it is with the wrist straight."""
+        otherwise from where it is with the wrist straight. tolerance is in meters along the robot's forward
+        direction."""
 
         self.point = point
         self.from_grasp = from_grasp
+        self.tolerance = tolerance
 
     def enter(self, memory: HuntMemory, world: WorldState) -> None:
         pass
@@ -37,4 +39,4 @@ class LineUp:
             along = (x - robot.x) * forward[0] + (y - robot.y) * forward[1] - ARM_FORWARD_OFFSET
         memory.wheels = roll_wheels(along)
 
-        return "done" if abs(along) < ALIGN_TOLERANCE else None
+        return "done" if abs(along) < self.tolerance else None

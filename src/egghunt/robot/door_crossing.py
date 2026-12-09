@@ -9,8 +9,13 @@ For every doorway the path crosses, in order:
   further open instead of catching on it. Pushing, it drives on a door's width past the doorway, and plans on around
   the leaf it pushed open (see block_pushed_leaf). Standing in the doorway already, like right after pushing the
   door open with its hand, the robot drives straight on from where it stands, the same way;
-- the robot comes from the side the door opens toward (the pull side), and the door isn't wide open:
-  the robot can't pull doors, so the doorway counts as blocked and the path is planned around it.
+- the robot comes from the side the door opens toward (the pull side), and the door is latched or nearly shut: the
+  robot pulls it open, so the route ends at a spot near it, driving straight to it for the last stretch. With the
+  hinge on the robot's left as it faces the door, it parks facing the door (see pull_stance); with the hinge on its
+  right, it parks sideways to the door, facing away from the hinge, its arm pointing at the door (see
+  side_pull_stance), since the arm reaches out to the right only;
+- the robot comes from the pull side otherwise, and the door isn't wide open: the robot can't take hold of a door
+  left ajar, so the doorway counts as blocked and the path is planned around it.
 """
 
 import math
@@ -18,7 +23,14 @@ from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from egghunt.robot.path_planner import plan_path
-from egghunt.robot.stretch_geometry import AHEAD_SIDE_REACH, FORWARD_LEFT_SIDE_REACH, STOWED_RADIUS
+from egghunt.robot.stretch_geometry import (
+    AHEAD_SIDE_REACH,
+    ARM_FORWARD_OFFSET,
+    ARM_SIDE_REACH,
+    FORWARD_LEFT_SIDE_REACH,
+    STOWED_RADIUS,
+    TURNED_SIDE_REACH,
+)
 from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState
 
@@ -42,6 +54,19 @@ STANCE_RUN_UP = 0.3
 # world state gives. That lever points left, and the hand, with the arm all the way in, can't slide out along it as
 # it turns down, so pressing nearer the end is safe, and lighter.
 RIGHT_LEVER_FURTHER_OUT = 0.025
+# Meters the arm is out when the hand grips a door's lever from the pull side, which sets where the robot parks:
+# little, so the arm has room to pull in as the lever swings toward the hinge, while the robot stands near the
+# doorway's middle.
+PULL_GRIP_EXTENSION = 0.16
+# Meters further out along the pull-side lever, toward its end, the hand grips it than the lever spot the world state
+# gives: the longer lever arm needs less force, so the lever presses down and springs back up gently in the hand.
+PULL_GRIP_OUT = 0.03
+# Meters the arm is out when the hand grips the lever of a door hinged on the robot's right, standing sideways to it:
+# the arm pulls the door a little open by pulling in, so it starts well out.
+SIDE_PULL_ARM = 0.3
+# Meters past the middle of the lever's bar, toward the door, the hand grips it from the pull side: the grasp point
+# lies at the fingertips' front, and the pads sit behind it.
+PULL_GRIP_PAST = 0.025
 
 Point = tuple[float, float]
 
@@ -52,6 +77,7 @@ class Route:
 
     waypoints: list[Point]
     door_to_open: DoorState | None = None
+    pulling: bool = False  # Whether the door to open is pulled open, from the side it opens toward.
 
 
 def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, goal: Point) -> Route | None:
@@ -76,18 +102,20 @@ def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, 
             return Route(path)
 
         door, pushing = crossing
-        if not pushing and door.angle < WIDE_OPEN:
+        shut = door.latched or door.angle < NEARLY_SHUT
+        if not pushing and door.angle < WIDE_OPEN and not shut:
             blocked_map = block_doorway(blocked_map, door)
             continue
 
-        if pushing and (door.latched or door.angle < NEARLY_SHUT):
-            stance = lever_stance(door)
-            run_up = (stance[0] - door.opens_to[0] * STANCE_RUN_UP, stance[1] - door.opens_to[1] * STANCE_RUN_UP)
+        if shut:
+            # Park in front of the door, coming straight at it for the last stretch, to open it from this side.
+            stance, (facing_x, facing_y) = (lever_stance(door), door.opens_to) if pushing else parking_for_pull(door)
+            run_up = (stance[0] - facing_x * STANCE_RUN_UP, stance[1] - facing_y * STANCE_RUN_UP)
             to_run_up = plan_path(blocked_map, start, run_up)
             if to_run_up:
-                return Route([*to_run_up, stance], door)
+                return Route([*to_run_up, stance], door, not pushing)
             to_stance = plan_path(blocked_map, start, stance)
-            return Route(to_stance, door) if to_stance else None
+            return Route(to_stance, door, not pushing) if to_stance else None
 
         # Drive straight through the doorway, then plan on from the other side, around a leaf pushed open.
         before, after = passage(door, pushing)
@@ -180,6 +208,74 @@ def lever_stance(door: DoorState) -> Point:
         middle_x - push_x * LEVER_STANCE_BACK + right_x * across,
         middle_y - push_y * LEVER_STANCE_BACK + right_y * across,
     )
+
+
+def hinge_on_left(door: DoorState) -> bool:
+    """Tell whether the hinge lies left of the doorway's middle, seen from the side the door is pulled from."""
+
+    middle_x, middle_y = door.middle
+    push_x, push_y = door.opens_to
+
+    # Facing the door from the pull side, the robot faces against opens_to; its left is a quarter turn from that.
+    return (door.hinge[0] - middle_x) * push_y - (door.hinge[1] - middle_y) * push_x > 0
+
+
+def pull_grip_spot(door: DoorState) -> tuple[float, float, float]:
+    """Where the hand grips the door's lever, on the side the door is pulled from, with the leaf where it is now."""
+
+    x, y, z = door.lever_on_pull_side()
+    along, _ = door.leaf_directions(door.angle)
+    # The lever points toward the hinge, against the leaf's direction from hinge to free edge.
+    return x - along[0] * PULL_GRIP_OUT, y - along[1] * PULL_GRIP_OUT, z
+
+
+def pull_stance(door: DoorState) -> Point:
+    """Where the robot parks to pull the door open: on the pull side, LEVER_STANCE_BACK in front of the doorway, and
+    sideways where its hand, turned to point at the door, reaches the lever with the arm out PULL_GRIP_EXTENSION.
+
+    The robot faces the door, so the arm reaches out along the doorway, away from the hinge on its left, toward the
+    lever near the free edge.
+    """
+
+    x, y, _ = pull_grip_spot(door)
+    middle_x, middle_y = door.middle
+    push_x, push_y = door.opens_to
+    right_x, right_y = -push_y, push_x
+    across = (x - middle_x) * right_x + (y - middle_y) * right_y - TURNED_SIDE_REACH - PULL_GRIP_EXTENSION
+
+    return (
+        middle_x + push_x * LEVER_STANCE_BACK + right_x * across,
+        middle_y + push_y * LEVER_STANCE_BACK + right_y * across,
+    )
+
+
+def side_pull_stance(door: DoorState) -> Point:
+    """Where the robot parks to pull open a door hinged on its right: on the pull side, sideways to the door, facing
+    along the doorway away from the hinge, so the arm points at the door. The hand, its fingers straight out along the
+    arm, then reaches PULL_GRIP_PAST into the lever's bar at its grip spot with the arm out SIDE_PULL_ARM."""
+
+    x, y, _ = pull_grip_spot(door)
+    push_x, push_y = door.opens_to
+    facing_x, facing_y = side_pull_facing(door)
+    out = ARM_SIDE_REACH + SIDE_PULL_ARM - PULL_GRIP_PAST
+
+    return x + push_x * out - facing_x * ARM_FORWARD_OFFSET, y + push_y * out - facing_y * ARM_FORWARD_OFFSET
+
+
+def side_pull_facing(door: DoorState) -> Point:
+    """Which way the robot faces at side_pull_stance: along the doorway, from the hinge toward the free edge."""
+
+    width = math.dist(door.hinge, door.free_edge)
+
+    return (door.free_edge[0] - door.hinge[0]) / width, (door.free_edge[1] - door.hinge[1]) / width
+
+
+def parking_for_pull(door: DoorState) -> tuple[Point, Point]:
+    """Where the robot parks to pull the door open, and which way it faces there."""
+
+    if hinge_on_left(door):
+        return pull_stance(door), (-door.opens_to[0], -door.opens_to[1])
+    return side_pull_stance(door), side_pull_facing(door)
 
 
 def passage(door: DoorState, pushing: bool) -> tuple[Point, Point]:

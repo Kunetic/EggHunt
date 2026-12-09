@@ -6,6 +6,7 @@ Later the same state can be filled from the robot's sensors instead,
 and the controllers won't need to change.
 """
 
+import math
 from dataclasses import dataclass
 
 from egghunt.world.floor_map import FloorMap
@@ -24,6 +25,7 @@ class RobotState:
     grasp_point: tuple[float, float, float]  # The spot between the gripper's fingertips.
     holding: str | None = None  # The id of the object between the fingertips, or None when the hand is empty.
     basket_floor: tuple[float, float, float] = (0.0, 0.0, 0.0)  # Middle of the underside of the robot basket's floor.
+    wrist_yaw: float = 0.0  # How far the wrist is turned about its yaw axis; 0 with the fingers along the arm.
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,46 @@ class DoorState:
         """The lever spot on the face the door is pushed open from."""
 
         return min(self.levers, key=lambda lever: self.depth_of(lever[0], lever[1]))
+
+    def lever_on_pull_side(self) -> tuple[float, float, float]:
+        """The lever spot on the face the door is pulled open from."""
+
+        return max(self.levers, key=lambda lever: self.depth_of(lever[0], lever[1]))
+
+    def leaf_directions(self, angle: float) -> tuple[tuple[float, float], tuple[float, float]]:
+        """With the leaf open by an angle: the level direction along it, from the hinge toward its free edge, and the
+        one straight out of the face it's pulled from."""
+
+        width = math.dist(self.hinge, self.free_edge)
+        shut_x, shut_y = (self.free_edge[0] - self.hinge[0]) / width, (self.free_edge[1] - self.hinge[1]) / width
+        out_x, out_y = self.opens_to
+        cos, sin = math.cos(angle), math.sin(angle)
+
+        return (shut_x * cos + out_x * sin, shut_y * cos + out_y * sin), (
+            out_x * cos - shut_x * sin,
+            out_y * cos - shut_y * sin,
+        )
+
+    def leaf_point(self, from_edge: float, out: float, angle: float | None = None) -> tuple[float, float]:
+        """A spot from_edge in from the leaf's free edge, and out in front of the face it's pulled from (behind the
+        leaf when negative), with the leaf where it is now, or open by an angle."""
+
+        along, normal = self.leaf_directions(self.angle if angle is None else angle)
+        distance = math.dist(self.hinge, self.free_edge) - from_edge
+
+        return (
+            self.hinge[0] + along[0] * distance + normal[0] * out,
+            self.hinge[1] + along[1] * distance + normal[1] * out,
+        )
+
+    def leaf_coords(self, x: float, y: float) -> tuple[float, float]:
+        """How far a level point lies along the leaf from its hinge, and how far out in front of the face it's pulled
+        from (negative behind it), with the leaf where it is now."""
+
+        along, normal = self.leaf_directions(self.angle)
+        dx, dy = x - self.hinge[0], y - self.hinge[1]
+
+        return dx * along[0] + dy * along[1], dx * normal[0] + dy * normal[1]
 
 
 @dataclass(frozen=True)

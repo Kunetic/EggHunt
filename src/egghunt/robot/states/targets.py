@@ -8,7 +8,7 @@ import math
 from collections.abc import Callable
 
 from egghunt.prefabs.robot_basket import DROP_SPOTS, is_inside_robot_basket, to_world
-from egghunt.robot.door_crossing import press_spot
+from egghunt.robot.door_crossing import passage, press_spot, pull_grip_spot
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.stretch_geometry import ARM_MAX, ARM_SIDE_REACH, GRASP_ABOVE_LIFT
 from egghunt.world.world_state import WorldState
@@ -48,6 +48,42 @@ def past_lever(past: float) -> PointFn:
         return x + door.opens_to[0] * past, y + door.opens_to[1] * past, z
 
     return spot
+
+
+def pull_lever_position(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """Where the hand grips the lever of the door being pulled open, on the side it's pulled from, where it is now
+    (see door_crossing.pull_grip_spot)."""
+
+    return pull_grip_spot(world.find_door(memory.door_id))
+
+
+def past_pull_lever(past: float) -> PointFn:
+    """A spot some distance past the lever of the door being pulled open, toward the door; back from it when
+    negative."""
+
+    def spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+        door = world.find_door(memory.door_id)
+        x, y, z = pull_grip_spot(door)
+        return x - door.opens_to[0] * past, y - door.opens_to[1] * past, z
+
+    return spot
+
+
+def leaf_spot(from_edge: float, out: float) -> PointFn:
+    """A spot by the leaf of the door being opened: some distance in from its free edge (outside it when negative),
+    and out in front of the face it's pulled from (behind the leaf when negative), on the floor."""
+
+    def spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+        return *world.find_door(memory.door_id).leaf_point(from_edge, out), 0.0
+
+    return spot
+
+
+def beyond_door(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:
+    """The spot past the doorway of the door being pulled open, on the side it's pushed from, where driving through
+    it from the side it's pulled from ends."""
+
+    return *passage(world.find_door(memory.door_id), pushing=False)[1], 0.0
 
 
 def grip_spot(memory: HuntMemory, world: WorldState) -> tuple[float, float, float]:

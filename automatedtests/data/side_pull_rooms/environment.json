@@ -1,0 +1,113 @@
+{
+  "version": 3,
+  "nodes": [
+    {
+      "id": "n1",
+      "x": 0.0,
+      "y": 0.0
+    },
+    {
+      "id": "n2",
+      "x": 4.0,
+      "y": 0.0
+    },
+    {
+      "id": "n3",
+      "x": 4.0,
+      "y": 5.0
+    },
+    {
+      "id": "n4",
+      "x": 0.0,
+      "y": 5.0
+    },
+    {
+      "id": "n5",
+      "x": 0.0,
+      "y": 2.5
+    },
+    {
+      "id": "n6",
+      "x": 4.0,
+      "y": 2.5
+    }
+  ],
+  "walls": [
+    {
+      "id": "w1",
+      "start": "n1",
+      "end": "n2",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w2",
+      "start": "n2",
+      "end": "n6",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w3",
+      "start": "n6",
+      "end": "n3",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w4",
+      "start": "n3",
+      "end": "n4",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w5",
+      "start": "n4",
+      "end": "n5",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w6",
+      "start": "n5",
+      "end": "n1",
+      "thickness": 0.1,
+      "height": 2.5
+    },
+    {
+      "id": "w7",
+      "start": "n5",
+      "end": "n6",
+      "thickness": 0.1,
+      "height": 2.5
+    }
+  ],
+  "openings": [
+    {
+      "id": "door1",
+      "type": "door",
+      "wall": "w7",
+      "offset": 1.6,
+      "width": 0.9,
+      "height": 2.1,
+      "sill": 0.0,
+      "leaf": "right_handed",
+      "swing": "left",
+      "initial_state": "closed"
+    }
+  ],
+  "objects": [
+    {
+      "id": "table1",
+      "prefab": "table",
+      "anchor": {
+        "x": 1.7,
+        "y": 4.0,
+        "rotation": 0
+      }
+    }
+  ],
+  "volumes": [],
+  "seed": 0
+}

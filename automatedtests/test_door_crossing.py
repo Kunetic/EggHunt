@@ -1,4 +1,4 @@
-"""Tests for planning routes through doors: open a shut door from the push side, pass open ones, avoid pull doors.
+"""Tests for planning routes through doors: open a shut door from either side, pass open ones, avoid ajar pull doors.
 
 The door rooms are two rooms, one above the other, with a door in the wall between them at y = 2.5,
 from x = 2.7 to 3.6. The door is left-handed and opens into the upper room, so it's pushed open from below.
@@ -17,18 +17,34 @@ from egghunt.robot.control_loop import MAP_MARGIN
 from egghunt.robot.door_crossing import (
     LEAF_CLEARANCE,
     LEVER_STANCE_BACK,
+    PULL_GRIP_EXTENSION,
+    PULL_GRIP_OUT,
+    hinge_on_left,
     lever_on_left,
     lever_stance,
     plan_route,
     press_spot,
+    pull_grip_spot,
+    pull_stance,
+    side_pull_facing,
+    side_pull_stance,
 )
-from egghunt.robot.stretch_geometry import AHEAD_SIDE_REACH, FORWARD_LEFT_SIDE_REACH, STOWED_RADIUS
+from egghunt.robot.stretch_geometry import (
+    AHEAD_SIDE_REACH,
+    ARM_FORWARD_OFFSET,
+    ARM_SIDE_REACH,
+    FORWARD_LEFT_SIDE_REACH,
+    STOWED_RADIUS,
+    TURNED_SIDE_REACH,
+)
 from egghunt.task.task_scene import load_task_scene
 from egghunt.world.floor_map import FloorMap, build_floor_map
 from egghunt.world.sim_reader import read_world_state
 from egghunt.world.world_state import DoorState
 
 DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task.json"
+# The same rooms, but the door is right-handed, and its doorway runs from x = 1.6 to 2.5, away from the corner.
+SIDE_PULL_TASK = Path(__file__).parent / "data" / "side_pull_rooms" / "tasks" / "side_pull_task.json"
 LOWER_ROOM = (1.0, 1.2)
 UPPER_ROOM = (0.6, 3.3)
 
@@ -37,8 +53,22 @@ UPPER_ROOM = (0.6, 3.3)
 def door_world() -> tuple[FloorMap, DoorState]:
     """The door rooms' floor map and their door, as the robot knows them at the start."""
 
+    return load_world(DOOR_TASK)
+
+
+@pytest.fixture(scope="module")
+def side_pull_world() -> tuple[FloorMap, DoorState]:
+    """The side-pull rooms' floor map and their door, as the robot knows them at the start."""
+
+    return load_world(SIDE_PULL_TASK)
+
+
+def load_world(path: Path) -> tuple[FloorMap, DoorState]:
+    """A task's floor map and its first door, as the robot knows them at the start, or skip when Menagerie isn't
+    installed."""
+
     try:
-        scene = load_task_scene(DOOR_TASK)
+        scene = load_task_scene(path)
     except FileNotFoundError as error:
         pytest.skip(str(error))
     model = scene.spec.compile()
@@ -164,15 +194,75 @@ def distance_to_segment(point: tuple[float, float], a: tuple[float, float], b: t
     return math.dist(point, (a[0] + t * dx, a[1] + t * dy))
 
 
-def test_door_is_not_pulled_open(door_world: tuple[FloorMap, DoorState]) -> None:
+def test_shut_door_on_the_pull_side_is_pulled_open(door_world: tuple[FloorMap, DoorState]) -> None:
     floor_map, door = door_world
 
-    # The only way down leads through the door from the side it opens toward.
-    assert plan_route(floor_map, (door,), UPPER_ROOM, LOWER_ROOM) is None
+    route = plan_route(floor_map, (door,), UPPER_ROOM, LOWER_ROOM)
 
+    assert route.door_to_open == door and route.pulling
+    assert route.waypoints[-1] == pytest.approx(pull_stance(door))
+    # Facing the door from above, toward -y, the robot's right is -x and the hinge, at the larger x, is on its left.
+    assert hinge_on_left(door)
+    # The hand grips the pull-side lever toward its end, which points at the hinge.
+    lever_x, lever_y, lever_z = door.lever_on_pull_side()
+    assert lever_y > door.middle[1]
+    assert pull_grip_spot(door) == pytest.approx((lever_x + PULL_GRIP_OUT, lever_y, lever_z))
+    # In front of the doorway, a little off its middle toward the hinge, with the hand turned to point ahead and the
+    # arm out a little, at the grip spot.
+    x, y = pull_stance(door)
+    assert y == pytest.approx(door.middle[1] + LEVER_STANCE_BACK)
+    assert x - TURNED_SIDE_REACH - PULL_GRIP_EXTENSION == pytest.approx(lever_x + PULL_GRIP_OUT)
+    assert door.middle[0] < x < door.hinge[0]
+
+
+def test_door_hinged_on_the_right_is_pulled_open_standing_sideways(
+    side_pull_world: tuple[FloorMap, DoorState],
+) -> None:
+    floor_map, door = side_pull_world
+
+    route = plan_route(floor_map, (door,), UPPER_ROOM, LOWER_ROOM)
+
+    # Facing the door from above, the hinge, at the smaller x, is on the robot's right.
+    assert not hinge_on_left(door)
+    assert route.door_to_open == door and route.pulling
+    assert route.waypoints[-1] == pytest.approx(side_pull_stance(door))
+    # The robot faces along the doorway, away from the hinge, so its arm points at the door, toward -y.
+    assert side_pull_facing(door) == pytest.approx((1.0, 0.0))
+    # The fingers, straight along the arm out SIDE_PULL_ARM, reach 2.5 cm into the lever's bar at its grip spot.
+    grip_x, grip_y, _ = pull_grip_spot(door)
+    x, y = side_pull_stance(door)
+    assert x + ARM_FORWARD_OFFSET == pytest.approx(grip_x)
+    assert y - ARM_SIDE_REACH - 0.3 + 0.025 == pytest.approx(grip_y)
+
+
+def test_pull_door_blocks_unless_it_can_be_pulled_or_passed(
+    door_world: tuple[FloorMap, DoorState], side_pull_world: tuple[FloorMap, DoorState]
+) -> None:
+    floor_map, door = door_world
+
+    # Ajar, the leaf is neither shut, for the lever, nor open enough to pass, whichever side its hinge is on.
+    side_floor_map, side_door = side_pull_world
+    side_ajar = replace(side_door, latched=False, angle=math.radians(30))
+    assert plan_route(side_floor_map, (side_ajar,), UPPER_ROOM, LOWER_ROOM) is None
+
+    # Ajar, the leaf is neither shut, for the lever, nor open enough to pass.
     ajar = replace(door, latched=False, angle=math.radians(30))
     assert plan_route(floor_map, (ajar,), UPPER_ROOM, LOWER_ROOM) is None
 
     wide_open = replace(door, latched=False, angle=math.radians(85))
     route = plan_route(floor_map, (wide_open,), UPPER_ROOM, LOWER_ROOM)
     assert route.door_to_open is None and route.waypoints[-1] == LOWER_ROOM
+
+
+def test_leaf_points_and_coordinates_match(door_world: tuple[FloorMap, DoorState]) -> None:
+    _, door = door_world
+    ajar = replace(door, latched=False, angle=math.radians(40))
+
+    # The free edge's middle, on the hinge line, and a point 5 cm behind the leaf, 10 cm in from its edge.
+    assert ajar.leaf_point(0.0, 0.0, 0.0) == pytest.approx(door.free_edge)
+    x, y = ajar.leaf_point(0.1, -0.05)
+    width = math.dist(door.hinge, door.free_edge)
+    assert ajar.leaf_coords(x, y) == pytest.approx((width - 0.1, -0.05))
+    # Open 40 degrees toward +y, the leaf's free edge has swung up from the hinge.
+    _, edge_y = ajar.leaf_point(0.0, 0.0)
+    assert edge_y - door.hinge[1] == pytest.approx(width * math.sin(math.radians(40)))

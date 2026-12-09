@@ -10,7 +10,12 @@ If the egg slips out of the hand, or the grip misses it, the robot pulls its arm
 and tries again, as long as the egg is still up on a surface. When it gives up on an egg, it goes on with the
 others, and the hunt fails in the end.
 A shut door on the way is opened facing it: press its lever down with the hand, push the leaf a little open by
-rolling into it, and drive on through it (see opening_door).
+rolling into it, and drive on through it (see opening_door). A door that opens toward the robot is pulled open in two
+stages: by its lever to a little open, then by its leaf's free edge, the hand hooked behind the leaf. Hinged on the
+robot's left, the robot faces the door, backs up and swings round with the hand hooked, until the arm can push it wide
+open, and backs through (see pulling_door). Hinged on its right, the robot stands sideways to the door, pulls the edge
+in with the arm, sweeps the leaf open turning on the spot, pushes it wide and drives through (see
+pulling_door_sideways).
 An egg in a drawer is fetched from the drawer's front: the robot grips the drawer's handle and pulls the drawer
 open, picks the egg from above, puts it in the robot's basket, and bumps the drawer shut again before leaving,
 since it can't turn on the spot beside an open drawer (see fetching_from_drawer).
@@ -20,27 +25,50 @@ import math
 
 from egghunt.prefabs.egg import EGG_RADIUS
 from egghunt.robot.door_crossing import lever_on_left
+from egghunt.robot.door_pull import (
+    FINGER_LENGTH,
+    HOOK_GAP,
+    LEAF_THICKNESS,
+    SIDE_GRIP_IN,
+    toward_spindle,
+)
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.state_machine import FAILED, FINISHED, Flow, StateMachine
+from egghunt.robot.states.back_off_hand import BackOffHand
 from egghunt.robot.states.check_drawer import CheckDrawer
 from egghunt.robot.states.check_dropped_egg import CheckDroppedEgg
 from egghunt.robot.states.check_grip import CheckGrip
 from egghunt.robot.states.check_robot_basket import CheckRobotBasket
 from egghunt.robot.states.choose_door_hand import ChooseDoorHand
 from egghunt.robot.states.choose_egg import ChooseEgg
+from egghunt.robot.states.choose_pull_side import ChoosePullSide
 from egghunt.robot.states.drive_to import DriveTo
 from egghunt.robot.states.face_side import FaceSide
 from egghunt.robot.states.give_up import GiveUp
+from egghunt.robot.states.hold_hand import HoldHand
+from egghunt.robot.states.hook_leaf_edge import HookLeafEdge
+from egghunt.robot.states.leave_through_door import LeaveThroughDoor
 from egghunt.robot.states.line_up import LineUp
 from egghunt.robot.states.line_up_over_basket import LineUpOverBasket
 from egghunt.robot.states.move_arm import MoveArm
 from egghunt.robot.states.move_lift import MoveLift
+from egghunt.robot.states.press_held_lever import KeepLeverDown, PressHeldLever, RollWithLever
 from egghunt.robot.states.press_lever import PressLever
+from egghunt.robot.states.pull_door_edge import PullDoorEdge
+from egghunt.robot.states.pull_edge_with_arm import PullEdgeWithArm
+from egghunt.robot.states.pull_lever import PullLever
+from egghunt.robot.states.push_arm_out import PushArmOut
+from egghunt.robot.states.reach_behind_leaf import ReachBehindLeaf
 from egghunt.robot.states.roll_door_open import RollDoorOpen
 from egghunt.robot.states.set_pose import SetPose
+from egghunt.robot.states.settle_lift import SettleLift
+from egghunt.robot.states.slack_arm import SlackArm
+from egghunt.robot.states.sweep_leaf_open import SweepLeafOpen
+from egghunt.robot.states.swing_round import SwingRound
 from egghunt.robot.states.targets import (
     NumberFn,
     beside,
+    beyond_door,
     drawer_front,
     drop_spot,
     egg_position,
@@ -49,10 +77,13 @@ from egghunt.robot.states.targets import (
     grip_spot,
     height_above,
     highest,
+    leaf_spot,
     lever_position,
     lowering_held_egg_to,
     no_further_than,
     past_lever,
+    past_pull_lever,
+    pull_lever_position,
     pulled_open,
     raised_by,
     reach_from_grasp,
@@ -82,6 +113,8 @@ from egghunt.robot.stretch_geometry import (
     WRIST_STRAIGHT,
     WRIST_TILTED_STOWED,
     WRIST_TOWARD_HANDLE,
+    WRIST_TURNED,
+    WRIST_YAW_LOWEST,
 )
 from egghunt.task.egg_reach import EggTarget
 from egghunt.world.world_events import DROPPED
@@ -111,6 +144,68 @@ LEVER_PRESS_SPEED = 0.03
 DOOR_AJAR_LEFT = math.radians(2.5)
 DOOR_AJAR_RIGHT = math.radians(5)
 DOOR_PUSHED_OPEN = math.radians(20)  # Open this far, the door is left for the robot's body to push on through.
+# Pulling a door open, by its lever first. The hand grips the lever's bar from above and below, this far past its
+# middle toward the door, since the grasp point lies at the fingertips' front and the pads sit behind it.
+LEVER_GRIP_PAST = 0.025
+PULL_PRESS_DROP = 0.065  # Meters the lift lowers to press a held lever down.
+PULL_PRESS_ROLL = 0.6  # Radians the wrist rolls with a held lever as it presses it, so the fingers turn with the bar.
+PULL_PRESS_SPEED = 0.02  # Meters per second the lift lowers at to press a held lever, and rises at to let it up.
+# Open this far by its lever, the door is pulled on by its leaf's edge: the arm, pulling in as the lever swings toward
+# the hinge, still has room for the reach round the edge.
+PULLED_BY_LEVER = math.radians(25)
+SLACKEN_SECONDS = 0.5  # Time the arm goes slack, the hand still on the lever, before the fingers open.
+LET_GO_SECONDS = 3.0  # Time for the fingers to open slowly around the lever, so they don't knock the leaf.
+PULL_BACK_OFF = 0.12  # Meters the hand backs away from the lever after letting go, clear of it.
+HOOK_HEIGHT = 0.8  # The grasp point's height while hooked behind the leaf: below the levers, at 1 m.
+EDGE_OUTSIDE = 0.04  # Meters outside the leaf's free edge the straight fingers pass it, on the way behind the leaf.
+EDGE_FRONT = 0.12  # Meters in front of the leaf the hand reaches out past the edge.
+PAST_HOOK = 0.03  # Meters further behind the leaf than the hook spot the straight fingers go before curling in.
+EDGE_PULL_TURN_RATE = math.radians(4)  # Radians per second the robot turns at while pulling the leaf by its edge.
+EDGE_PULL_TURN = math.radians(40)  # How far it turns while pulling by the edge, before it swings round.
+SWING_TURN_RATE = math.radians(12)  # Radians per second it swings round at, its back to the doorway at the end.
+PUSHED_WIDE = math.radians(85)  # Open this far, a pulled door is wide enough to back through.
+PUSH_FURTHER = 0.1  # Meters the arm pushes on past PUSHED_WIDE, to leave the door well open.
+PUSH_SPEED = 0.03  # Meters per second the arm pushes the leaf at.
+# Pulling a door hinged on the robot's right open, standing sideways to it. The hand points along the arm, rolled to
+# pinch the lever's bar from above and below; pressing the lever, the wrist rolls the other way than facing the door.
+SIDE_HAND = {**WRIST_STRAIGHT, "wrist_roll": WRIST_TURNED["wrist_roll"]}
+# Open this far by its lever, the door is pulled on by its leaf's edge; the arm is mostly pulled in before that, at
+# about 19 degrees.
+SIDE_PULLED_BY_LEVER = math.radians(25)
+# Meters of arm left out when the pull by the lever stops: the arm then still has room to hold the hand still,
+# against the leaf's pull, while letting the lever up.
+SIDE_LEVER_ARM_KEEP = 0.08
+# Meters along the robot's heading the hand may be off the lever's grip spot before reaching to it: the spot lies near
+# the bar's tip, which the fingers slip off when pressing the lever, so the line-up is tighter than usual.
+SIDE_LINE_UP_TOLERANCE = 0.003
+# Meters the hand goes down at most, pressing the lever. The press stops as soon as the latch lets go, at about 30
+# degrees, 5 cm down; the lift's target runs up to PressLever's 4 cm below the lift, so the goal lies deeper than that.
+# Only with the lever on its stop, 45 degrees and 7 cm down, does the lift reach it: the hand then missed the latch.
+SIDE_PRESS_DROP = 0.11
+# How far the lever is pressed down, at least, before pulling the door by it: well past the 30 degrees where the latch
+# lets go, so the lever, held a little less firmly while pulling, can't spring back up to where the latch catches.
+SIDE_PRESS_TURN = math.radians(38)
+# Meters behind the lever the hand is steered to while the arm pulls the door open by it: little, so the arm's target
+# stays near the arm and pulls gently, rather than building up a big force that jolts when it gives.
+SIDE_PULL_LEAD = 0.02
+# Meters below the lift its target is set while the hand holds the lever down, pulling the door by it: enough that the
+# lever doesn't spring up hard, little enough that it isn't pressed onto its stop, where the leaf drags. Once the door
+# is open a little, the latch can't catch again anyway.
+LEVER_HOLD_LEAD = 0.01
+HOLD_STILL_SECONDS = 0.6  # Time the hand is held still on the lever before letting it up.
+PAST_LEVER_END = 0.06  # Meters the hand backs along the lever, past its end, before lowering below it.
+FINGERS_PAST_EDGE = 0.18  # Meters past the free edge the straight fingertips drive to, before reaching behind.
+BAR_BEHIND = 0.08  # Meters behind the leaf's back face the gripper's bar reaches, at the free edge.
+REACH_SPEED = 0.06  # Meters per second the arm extends at while reaching behind the leaf.
+CURL_RATE = 0.6  # Radians per second the fingers turn in at, at most, while reaching behind the leaf.
+ARM_PULL_SPEED = 0.025  # Meters per second the arm pulls the hooked edge in at: gently, the base held still.
+ARM_PULL_UNTIL = math.radians(40)  # Open this far, the pull by the arm hands over to the sweep.
+SWEEP_TURN_RATE = math.radians(12)  # Radians per second the robot turns at, sweeping the leaf open with the arm.
+SWEEP_FROM_EDGE = 0.15  # Meters in from the free edge the hand pushes the leaf during the sweep.
+SWEEP_BEHIND = 0.04  # Meters behind the leaf's back face the grasp point is steered to during the sweep.
+PUSH_FROM_EDGE = 0.3  # Meters in from the free edge the straightened fingers push the leaf.
+PUSH_LINE_UP_OUT = 0.1  # Meters in front of the leaf the hand lines up, before the fingers straighten.
+STRAIGHTEN_SECONDS = 3.0  # Time for the fingers to turn straight, pushing the leaf on open.
 # Fetching from a drawer. Heights are of the grasp point; pointing down, it's at the fingertips.
 DRAWER_GRIP_EXTENSION = 0.435  # Meters the arm is out when it grips the handle, which sets where the robot parks.
 HANDLE_GRIP_OPEN = {"gripper": 0.02}  # Fingertips about 3 cm above and below the grasp point, around a handle's bar.
@@ -167,8 +262,12 @@ def hunt_flow() -> Flow:
         ),
         **fetching_from_drawer(),
         **fetching_from_floor(),
-        "drive_to_egg": (DriveTo(beside(egg_position)), {"done": "face_egg", "door": "door_to_egg"}),
+        "drive_to_egg": (
+            DriveTo(beside(egg_position)),
+            {"done": "face_egg", "door": "door_to_egg", "pull_door": "pull_door_to_egg"},
+        ),
         **opening_door("door_to_egg", back_to="drive_to_egg"),
+        **pulling_door("pull_door_to_egg", back_to="drive_to_egg"),
         "face_egg": (FaceSide(), {"done": "line_up_with_egg"}),
         "line_up_with_egg": (LineUp(egg_position), {"done": "raise_above_egg"}),
         # Unfold the gripper above the egg, opening it all the way, reach over it, lower around it and grip.
@@ -324,8 +423,12 @@ def fetching_from_drawer() -> Flow:
     descent = reach_from_grasp(furniture_face, -DESCENT_OUT)
 
     return {
-        "drive_to_drawer": (DriveTo(drawer_stance), {"done": "face_drawer", "door": "door_to_drawer"}),
+        "drive_to_drawer": (
+            DriveTo(drawer_stance),
+            {"done": "face_drawer", "door": "door_to_drawer", "pull_door": "pull_door_to_drawer"},
+        ),
         **opening_door("door_to_drawer", back_to="drive_to_drawer"),
+        **pulling_door("pull_door_to_drawer", back_to="drive_to_drawer"),
         "face_drawer": (FaceSide(), {"done": "check_drawer"}),
         "check_drawer": (
             CheckDrawer(),
@@ -457,6 +560,224 @@ def opening_door(name: str, back_to: str) -> Flow:
     }
 
 
+def pulling_door(name: str, back_to: str) -> Flow:
+    """Return the states that pull the memory's door open, starting with the state called name, then go back_to.
+
+    The robot has parked on the side the door opens toward (see door_crossing.parking_for_pull). With the hinge on its
+    right, it stands sideways to the door (see pulling_door_sideways). With the hinge on its left, it's parked in
+    front of the door (see door_crossing.pull_stance). It faces the door and turns its hand to point at it, open. It reaches to the lever, grips its
+    bar, presses it down and backs up, pulling the door a little open by it. It lets the lever up again while holding
+    the hand still, and opens the fingers slowly with the arm slack, so the leaf isn't knocked back.
+    Then it backs off, lowers the closed hand below the levers and reaches out past the leaf's free edge. It drives
+    forward until the straight fingers are behind the leaf, and curls them in toward the hinge, hooking the edge.
+    Hooked, it backs up while turning counterclockwise, pulling the leaf on by its edge, then swings round on the spot
+    until its back is to the doorway: the hand drags the leaf further open on the way, while the wrist turns the
+    fingers back to point ahead. The arm, reaching out toward the hinge's side behind the leaf now, pushes the door
+    wide open. Then the robot folds the hand in and backs straight through the doorway.
+    """
+
+    def step(part: str) -> str:
+        return f"{name}_{part}"
+
+    lever_grip = past_pull_lever(LEVER_GRIP_PAST)
+    pressed = {"wrist_roll": WRIST_TURNED["wrist_roll"] - PULL_PRESS_ROLL}
+    edge_in_front = leaf_spot(-EDGE_OUTSIDE, EDGE_FRONT)
+    edge_behind = leaf_spot(-EDGE_OUTSIDE, -LEAF_THICKNESS - HOOK_GAP - PAST_HOOK)
+
+    return {
+        name: (ChoosePullSide(), {"left": step("face_door"), "right": step("right")}),
+        **pulling_door_sideways(step("right"), back_to),
+        step("face_door"): (FaceSide(), {"done": step("raise_to_lever")}),
+        # Grip the lever, press it down and pull the door a little open by it.
+        step("raise_to_lever"): (MoveLift(height_above(pull_lever_position, 0.0)), {"done": step("point_at_lever")}),
+        step("point_at_lever"): (
+            SetPose({**WRIST_TURNED, **HANDLE_GRIP_OPEN}, WRIST_SECONDS),
+            {"done": step("reach_to_lever")},
+        ),
+        step("reach_to_lever"): (MoveArm(reach_from_grasp(pull_lever_position)), {"done": step("roll_to_lever")}),
+        step("roll_to_lever"): (LineUp(lever_grip, from_grasp=True), {"done": step("grip_lever")}),
+        step("grip_lever"): (SetPose(HANDLE_GRIP_CLOSED, GRIP_SECONDS), {"done": step("press_lever")}),
+        step("press_lever"): (
+            Together(
+                MoveLift(height_above(pull_lever_position, -PULL_PRESS_DROP), speed=PULL_PRESS_SPEED),
+                SetPose(pressed, WRIST_SECONDS),
+            ),
+            {"done": step("pull_by_lever")},
+        ),
+        step("pull_by_lever"): (
+            PullLever(lever_grip, fixed(PULLED_BY_LEVER)),
+            {"open": step("let_lever_up"), "stuck": FAILED},
+        ),
+        # Let go of the lever without knocking the leaf.
+        step("let_lever_up"): (
+            HoldHand(
+                Together(
+                    MoveLift(height_above(pull_lever_position, 0.0), speed=PULL_PRESS_SPEED),
+                    SetPose({"wrist_roll": WRIST_TURNED["wrist_roll"]}, WRIST_SECONDS),
+                )
+            ),
+            {"done": step("slacken_arm")},
+        ),
+        step("slacken_arm"): (SlackArm(SetPose({}, SLACKEN_SECONDS)), {"done": step("let_go_of_lever")}),
+        step("let_go_of_lever"): (SlackArm(SetPose(HANDLE_GRIP_OPEN, LET_GO_SECONDS)), {"done": step("back_off")}),
+        # Hook the hand round the leaf's free edge.
+        step("back_off"): (
+            LineUp(past_pull_lever(LEVER_GRIP_PAST - PULL_BACK_OFF), from_grasp=True),
+            {"done": step("lower_below_levers")},
+        ),
+        step("lower_below_levers"): (
+            Together(MoveLift(fixed(HOOK_HEIGHT), above_lift=None), SetPose(GRIPPER_CLOSED_POSE, GRIP_SECONDS)),
+            {"done": step("reach_past_edge")},
+        ),
+        step("reach_past_edge"): (
+            Together(LineUp(edge_in_front, from_grasp=True), MoveArm(reach_from_grasp(edge_behind))),
+            {"done": step("reach_behind_leaf")},
+        ),
+        step("reach_behind_leaf"): (
+            Together(LineUp(edge_behind, from_grasp=True), MoveArm(reach_from_grasp(edge_behind))),
+            {"done": step("hook_edge")},
+        ),
+        step("hook_edge"): (HookLeafEdge(), {"done": step("pull_by_edge")}),
+        # Pull the leaf open by its edge, swing round with the back to the doorway and push the door wide open.
+        step("pull_by_edge"): (
+            PullDoorEdge(EDGE_PULL_TURN_RATE, EDGE_PULL_TURN),
+            {"done": step("swing_round"), "stuck": FAILED},
+        ),
+        step("swing_round"): (SwingRound(SWING_TURN_RATE), {"done": step("push_wide_open")}),
+        step("push_wide_open"): (
+            PushArmOut(PUSHED_WIDE, PUSH_FURTHER, PUSH_SPEED),
+            {"done": step("stow_at_door")},
+        ),
+        # Fold the hand in and back through the doorway.
+        step("stow_at_door"): (
+            Together(MoveArm(retracted), SetPose({**WRIST_STOWED, **GRIPPER_OPENED}, WRIST_SECONDS)),
+            {"done": step("back_through")},
+        ),
+        step("back_through"): (LineUp(beyond_door), {"done": back_to}),
+    }
+
+
+def pulling_door_sideways(name: str, back_to: str) -> Flow:
+    """Return the states that pull the memory's door open, hinged on the robot's right, starting with the state
+    called name, then go back_to.
+
+    The robot has parked sideways to the door, on the side it opens toward, facing along the doorway away from the
+    hinge, its arm pointing at the lever (see door_crossing.side_pull_stance). It grips the lever with the fingers
+    straight along the arm, presses it down and pulls the door a little open with the arm. It holds the hand still
+    while letting the lever up, and opens the fingers slowly with the arm slack.
+    Then it backs the hand off past the lever's end, lowers it below the levers and drives on until the straight
+    fingers are past the leaf's free edge. Holding the base still, it reaches in behind the leaf, the fingers turning in
+    toward the hinge as they clear the edge, and pulls the edge further open with the arm alone. Then it turns
+    clockwise on the spot until it faces the door: the arm swings toward the hinge's side and sweeps the leaf open.
+    It drives up to the leaf and straightens the fingers, which pushes the door wide open, folds the hand in, and backs
+    away from the wall while turning toward the doorway, and drives on through it.
+    """
+
+    def step(part: str) -> str:
+        return f"{name}_{part}"
+
+    lever_grip = toward_spindle(past_pull_lever(LEVER_GRIP_PAST), SIDE_GRIP_IN)
+    lever_spot = toward_spindle(pull_lever_position, SIDE_GRIP_IN)
+    lever_height = height_above(pull_lever_position, 0.0)
+    # Lined up with the fingers still square to the arm, the hand lands FINGER_LENGTH further in once they're straight.
+    before_push = leaf_spot(PUSH_FROM_EDGE - FINGER_LENGTH, PUSH_LINE_UP_OUT)
+
+    return {
+        # Grip the lever, press it down and pull the door a little open by it.
+        name: (FaceSide(), {"done": step("raise_to_lever")}),
+        step("raise_to_lever"): (MoveLift(lever_height), {"done": step("point_at_lever")}),
+        step("point_at_lever"): (SetPose({**SIDE_HAND, **HANDLE_GRIP_OPEN}, WRIST_SECONDS), {"done": step("line_up")}),
+        step("line_up"): (
+            LineUp(lever_spot, from_grasp=True, tolerance=SIDE_LINE_UP_TOLERANCE),
+            {"done": step("reach_to_lever")},
+        ),
+        step("reach_to_lever"): (MoveArm(reach_from_grasp(lever_grip)), {"done": step("line_up_on_lever")}),
+        # The hand drifts along the bar a little as the arm reaches out, toward the tip, which the fingers slip off
+        # when pressing: line up again, the open fingers around the bar, before gripping it.
+        step("line_up_on_lever"): (
+            LineUp(lever_spot, from_grasp=True, tolerance=SIDE_LINE_UP_TOLERANCE),
+            {"done": step("grip_lever")},
+        ),
+        step("grip_lever"): (SetPose(HANDLE_GRIP_CLOSED, GRIP_SECONDS), {"done": step("press_lever")}),
+        # Press no harder than it takes to pull the latch: pressed harder, the fingers bend and slip off the bar.
+        step("press_lever"): (
+            PressHeldLever(
+                PressLever(
+                    height_above(pull_lever_position, -SIDE_PRESS_DROP), above_lift=None, speed=PULL_PRESS_SPEED
+                ),
+                lever_grip,
+                SIDE_HAND["wrist_roll"],
+                SIDE_PRESS_TURN,
+            ),
+            {"unlatched": step("pull_by_lever"), "missed": FAILED},
+        ),
+        step("pull_by_lever"): (
+            KeepLeverDown(
+                PullLever(
+                    lever_grip,
+                    fixed(SIDE_PULLED_BY_LEVER),
+                    SIDE_LEVER_ARM_KEEP,
+                    along_leaf_normal=True,
+                    lead=SIDE_PULL_LEAD,
+                    hold_heading=True,
+                    as_held=True,
+                ),
+                SIDE_HAND["wrist_roll"],
+                LEVER_HOLD_LEAD,
+            ),
+            {"open": step("hold_still"), "stuck": FAILED},
+        ),
+        # Let go of the lever without knocking the leaf.
+        step("hold_still"): (
+            KeepLeverDown(HoldHand(SetPose({}, HOLD_STILL_SECONDS)), SIDE_HAND["wrist_roll"], LEVER_HOLD_LEAD),
+            {"done": step("settle_lift")},
+        ),
+        step("settle_lift"): (SettleLift(), {"done": step("let_lever_up")}),
+        step("let_lever_up"): (
+            HoldHand(
+                Together(MoveLift(lever_height, speed=PULL_PRESS_SPEED), RollWithLever(SIDE_HAND["wrist_roll"])),
+                firmly=True,
+                on_turning_lever=True,
+            ),
+            {"done": step("settle_lift_on_lever")},
+        ),
+        # Aim the lift where it is, so the hand doesn't jump up or down as the fingers let go of the bar.
+        step("settle_lift_on_lever"): (SettleLift(), {"done": step("slacken_arm")}),
+        step("slacken_arm"): (SlackArm(SetPose({}, SLACKEN_SECONDS)), {"done": step("let_go_of_lever")}),
+        step("let_go_of_lever"): (SlackArm(SetPose(HANDLE_GRIP_OPEN, LET_GO_SECONDS)), {"done": step("back_off")}),
+        # Hook the gripper behind the leaf, past its free edge.
+        step("back_off"): (BackOffHand(PULL_BACK_OFF, PAST_LEVER_END), {"done": step("lower_below_levers")}),
+        step("lower_below_levers"): (
+            Together(MoveLift(fixed(HOOK_HEIGHT), above_lift=None), SetPose({**SIDE_HAND, **GRIPPER_CLOSED_POSE}, 1.0)),
+            {"done": step("past_edge")},
+        ),
+        step("past_edge"): (LineUp(leaf_spot(-FINGERS_PAST_EDGE, 0.0), from_grasp=True), {"done": step("hook_edge")}),
+        step("hook_edge"): (
+            ReachBehindLeaf(BAR_BEHIND, WRIST_YAW_LOWEST, REACH_SPEED, CURL_RATE),
+            {"done": step("pull_by_edge"), "stuck": FAILED},
+        ),
+        # Pull the leaf open by its edge with the arm, then sweep it open turning to face the door, and push it wide.
+        step("pull_by_edge"): (
+            PullEdgeWithArm(ARM_PULL_SPEED, ARM_PULL_UNTIL, WRIST_YAW_LOWEST),
+            {"done": step("sweep_open")},
+        ),
+        step("sweep_open"): (
+            SweepLeafOpen(SWEEP_TURN_RATE, SWEEP_FROM_EDGE, SWEEP_BEHIND, WRIST_YAW_LOWEST),
+            {"done": step("to_leaf")},
+        ),
+        step("to_leaf"): (LineUp(before_push, from_grasp=True), {"done": step("push_wide_open")}),
+        step("push_wide_open"): (SetPose({"wrist_yaw": 0.0}, STRAIGHTEN_SECONDS), {"done": step("push_further")}),
+        step("push_further"): (PushArmOut(PUSHED_WIDE, PUSH_FURTHER, PUSH_SPEED), {"done": step("fold_arm")}),
+        # Fold the hand in and leave through the doorway.
+        step("fold_arm"): (MoveArm(retracted), {"done": step("stow_at_door")}),
+        step("stow_at_door"): (
+            SetPose({**WRIST_STOWED, **GRIPPER_CLOSED_POSE}, WRIST_SECONDS),
+            {"done": step("leave_through")},
+        ),
+        step("leave_through"): (LeaveThroughDoor(), {"done": back_to}),
+    }
+
+
 def fetching_from_floor() -> Flow:
     """Return the states that pick up the egg lying on the floor and put it in the robot's basket, then go on with
     the next egg.
@@ -470,8 +791,12 @@ def fetching_from_floor() -> Flow:
     """
 
     return {
-        "drive_to_floor_egg": (DriveTo(floor_stance), {"done": "face_floor_egg", "door": "door_to_floor_egg"}),
+        "drive_to_floor_egg": (
+            DriveTo(floor_stance),
+            {"done": "face_floor_egg", "door": "door_to_floor_egg", "pull_door": "pull_door_to_floor_egg"},
+        ),
         **opening_door("door_to_floor_egg", back_to="drive_to_floor_egg"),
+        **pulling_door("pull_door_to_floor_egg", back_to="drive_to_floor_egg"),
         "face_floor_egg": (FaceSide(), {"done": "raise_over_floor_egg"}),
         "raise_over_floor_egg": (down(fixed(FOLD_HEIGHT)), {"done": "straighten_over_floor_egg"}),
         "straighten_over_floor_egg": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "reach_over_floor_egg"}),

@@ -4,15 +4,17 @@ It plans a route on the floor map (see door_crossing.py), then drives it one str
 it turns on the spot until it faces the next waypoint, then drives there, steering as it goes.
 Without a floor map it drives straight to the spot.
 
-When a shut door is in the way, the route ends in front of it, and the state reports "door" there,
-with the door in the memory, and the reach direction set so that the robot faces the door. After the door is open, the flow
+When a shut door is in the way, the route ends in front of it, and the state reports "door" there, or "pull_door"
+for a door to pull open from the side it opens toward, with the door in the memory, and the reach direction set so
+that the robot faces the door, or, for a pull door hinged on the robot's right, so that the arm points at it (see
+door_crossing.side_pull_stance). After the door is open, the flow
 comes back here: the state then takes up its own reach direction again and plans on from where the robot is.
 """
 
 import math
 
 from egghunt.robot.base_driver import angle_difference, drive_wheels, turn_wheels
-from egghunt.robot.door_crossing import plan_route
+from egghunt.robot.door_crossing import hinge_on_left, plan_route
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.states.targets import PointFn
 from egghunt.world.world_state import WorldState
@@ -31,7 +33,8 @@ class DriveTo:
     def __init__(self, goal: PointFn) -> None:
         self.goal = goal
         self.waypoints: list[tuple[float, float]] = []
-        self.arrival = "done"  # The outcome at the last waypoint: "done", or "door" when a door is to be opened there.
+        # The outcome at the last waypoint: "done", or "door" or "pull_door" when a door is to be opened there.
+        self.arrival = "done"
 
     def enter(self, memory: HuntMemory, world: WorldState) -> None:
         """Work out where to go, and plan the way there; a shut door in the way becomes the place to go first."""
@@ -51,10 +54,18 @@ class DriveTo:
         if route and route.door_to_open:
             memory.door_id = route.door_to_open.id
             memory.approach_before_door = memory.approach
-            # The arm reaches out to the robot's right, so facing the way the door opens means reaching to its right.
-            push_x, push_y = route.door_to_open.opens_to
-            memory.approach = (push_y, -push_x)
-            self.arrival = "door"
+            # The arm reaches out to the robot's right, so facing the door means reaching to the right of the way it
+            # faces: the way the door opens when pushing it, the other way when pulling it. Pulling a door hinged on
+            # the right, the robot stands sideways to it, the arm reaching at the door.
+            door = route.door_to_open
+            push_x, push_y = door.opens_to
+            if not route.pulling:
+                memory.approach = (push_y, -push_x)
+            elif hinge_on_left(door):
+                memory.approach = (-push_y, push_x)
+            else:
+                memory.approach = (-push_x, -push_y)
+            self.arrival = "pull_door" if route.pulling else "door"
 
     def update(self, memory: HuntMemory, world: WorldState) -> str | None:
         """Turn toward the next waypoint or drive to it; report the arrival outcome at the last one,
@@ -65,7 +76,7 @@ class DriveTo:
 
         robot = world.robot
         target = self.waypoints[0]
-        last = DOOR_ARRIVED if self.arrival == "door" else ARRIVED
+        last = ARRIVED if self.arrival == "done" else DOOR_ARRIVED
         close = last if len(self.waypoints) == 1 else PASSED
         if math.hypot(target[0] - robot.x, target[1] - robot.y) < close:
             self.waypoints.pop(0)

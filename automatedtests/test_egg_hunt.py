@@ -20,6 +20,8 @@ from egghunt.world.sim_reader import read_robot_state, read_world_state
 
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task.json"
+PULL_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "pull_task.json"
+SIDE_PULL_TASK = Path(__file__).parent / "data" / "side_pull_rooms" / "tasks" / "side_pull_task.json"
 DRAWER_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "drawer_task.json"
 FLOOR_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "floor_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
@@ -149,6 +151,54 @@ def test_robot_opens_the_door_on_its_way() -> None:
     assert {"door_to_egg_press_lever", "door_to_egg_roll_door_open", "door_to_egg_stow_after_door"} <= states
     assert max(tilts) < 5
     assert math.degrees(data.joint("door1/hinge").qpos[0]) > 60
+    assert egg_in_robot_basket(model, data)
+
+
+def test_robot_pulls_the_door_open_on_its_way() -> None:
+    # The egg lies on the lower room's floor; the robot starts in the upper one, behind the latched door that opens
+    # toward it, hinged on its left as it faces the door.
+    task_scene = load_or_skip(PULL_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    tilts = []
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=400, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    pulled = {"pull_by_lever", "hook_edge", "pull_by_edge", "swing_round", "push_wide_open", "back_through"}
+    assert {f"pull_door_to_floor_egg_{part}" for part in pulled} <= states
+    assert max(tilts) < 2
+    assert math.degrees(data.joint("door1/hinge").qpos[0]) > 85
+    assert egg_in_robot_basket(model, data)
+
+
+def test_robot_pulls_a_door_hinged_on_its_right_open_on_its_way() -> None:
+    # As above, but the door is hinged on the robot's right as it faces the door, and its doorway lies away from the
+    # corner: the robot pulls it standing sideways to it, beyond its free edge.
+    task_scene = load_or_skip(SIDE_PULL_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    tilts = []
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=500, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    pulled = {"pull_by_lever", "hook_edge", "pull_by_edge", "sweep_open", "push_wide_open", "leave_through"}
+    assert {f"pull_door_to_floor_egg_right_{part}" for part in pulled} <= states
+    assert max(tilts) < 2
+    assert math.degrees(data.joint("door1/hinge").qpos[0]) > 80
     assert egg_in_robot_basket(model, data)
 
 

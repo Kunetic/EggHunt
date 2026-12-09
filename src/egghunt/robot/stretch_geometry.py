@@ -40,6 +40,9 @@ FORWARD_LEFT_SIDE_REACH = -0.076
 
 # Partial poses: actuator targets that are set together.
 WRIST_STRAIGHT = {"wrist_yaw": 0.0, "wrist_pitch": 0.0, "wrist_roll": 0.0}
+# Radians; the wrist yaw's lower end. There the fingers point back toward the robot's rear, about 80 degrees from
+# straight out along the arm.
+WRIST_YAW_LOWEST = -1.39
 # Folded in over the base for driving, 10 cm clear of the mast.
 WRIST_STOWED = {"wrist_yaw": 2.7, "wrist_pitch": 0.0, "wrist_roll": 0.0}
 # Pointing down, with the fingers closing across the arm. Along the arm, past the grasp point, the gripper's body

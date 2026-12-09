@@ -1,0 +1,21 @@
+{
+  "version": 4,
+  "robot_start": {
+    "x": 0.8,
+    "y": 3.3,
+    "rotation": 0
+  },
+  "objects": [
+    {
+      "id": "egg1",
+      "prefab": "egg",
+      "anchor": {
+        "x": 1.5,
+        "y": 1.2,
+        "rotation": 0
+      }
+    }
+  ],
+  "volumes": [],
+  "seed": 0
+}

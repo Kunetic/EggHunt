@@ -142,6 +142,7 @@ def read_robot_state(data: mujoco.MjData, holding: str | None) -> RobotState:
         grasp_point=tuple(float(value) for value in data.body(f"{ROBOT_PREFIX}link_grasp_center").xpos),
         holding=holding,
         basket_floor=tuple(float(value) for value in data.body(f"{ROBOT_PREFIX}{ROBOT_BASKET}").xpos),
+        wrist_yaw=float(data.joint(f"{ROBOT_PREFIX}joint_wrist_yaw").qpos[0]),
     )
 
 
