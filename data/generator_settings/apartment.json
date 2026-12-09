@@ -1,0 +1,33 @@
+{
+  "width": [5.0, 10.0],
+  "depth": [10.0, 20.0],
+  "l_shape_chance": 0.3,
+  "l_cut": [0.3, 0.5],
+  "window_sides": {"1": 0.15, "2": 0.4, "3": 0.25, "4": 0.2},
+  "bedrooms": [1, 3],
+  "bathrooms": [1, 2],
+  "open_plan_chance": 0.5,
+  "day_area": [30.0, 60.0],
+  "corner_room_chance": 0.4,
+  "room_areas": {
+    "main_bedroom": [12.0, 18.0],
+    "bedroom": [8.0, 13.0],
+    "bathroom": [4.0, 7.0]
+  },
+  "min_room_width": 2.4,
+  "min_small_room_width": 1.8,
+  "max_aspect": 2.5,
+  "hallway_width": [1.3, 1.6],
+  "outer_thickness": 0.25,
+  "inner_thickness": 0.1,
+  "wall_height": [2.5, 2.8],
+  "door_width": [0.86, 1.0],
+  "door_height": 2.1,
+  "door_corner_gap": 0.1,
+  "window_width": [0.8, 1.8],
+  "window_sill": [0.6, 1.0],
+  "window_height": [1.2, 1.4],
+  "window_share": 0.6,
+  "back_door_chance": 0.3,
+  "max_tries": 300
+}
