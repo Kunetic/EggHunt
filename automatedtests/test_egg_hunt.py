@@ -3,7 +3,9 @@
 The full run is the real check that the robot, the egg, its basket and the controller work together.
 """
 
+import json
 import math
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from egghunt.prefabs.robot_basket import is_inside_robot_basket
 from egghunt.robot.control_loop import run_controller
 from egghunt.robot.egg_hunt_controller import make_egg_hunt
 from egghunt.robot.state_machine import StateMachine
+from egghunt.robot.states.check_drawer import DRAWER_PULL_REACH
+from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_robot_state, read_world_state
 
@@ -23,6 +27,9 @@ DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task
 PULL_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "pull_task.json"
 SIDE_PULL_TASK = Path(__file__).parent / "data" / "side_pull_rooms" / "tasks" / "side_pull_task.json"
 DRAWER_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "drawer_task.json"
+# The drawer room with a kitchen counter instead of the cabinet: its drawers are deeper than the arm pulls them out,
+# and its top drawer's front reaches up to about 0.87 m.
+COUNTER_TASK = Path(__file__).parent / "data" / "counter_room" / "tasks" / "counter_task.json"
 FLOOR_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "floor_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
 
@@ -279,9 +286,170 @@ def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it_with_the_egg_in_its_bas
     run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
 
     assert not hunt.failed, f"Failed in state {hunt.failed_in}"
-    assert {"pull_drawer", "reach_around_drawer_egg", "push_drawer_shut"} <= states
+    assert {"pull_drawer", "roll_to_drawer_egg", "push_drawer_shut"} <= states
     assert in_basket_while_shutting == {True}
-    assert widest[0] > 0.35
+    assert widest[0] > DRAWER_PULL_REACH
     assert data.joint("cabinet1/drawer_2_slide").qpos[0] < 0.002
     assert max(tilts) < 5
+    assert egg_in_robot_basket(model, data)
+
+
+# The states in which the hand comes down into the drawer, slides in over the egg, rolls to it and lowers around it,
+# before it grips it.
+INTO_DRAWER = {"lower_into_drawer", "reach_over_drawer_egg", "roll_to_drawer_egg", "lower_to_drawer_egg"}
+
+
+def drawer_task_with_egg_at(folder: Path, y: float, rotation: float = 0.0, slot: str = "drawer_2") -> Path:
+    """Copy the drawer room to a folder, with the egg moved to y in a drawer's slot (more is deeper in), and turned
+    by a rotation in degrees: at 0 it lies along the drawer's pull, at 90 across it."""
+
+    room = folder / "drawer_room"
+    shutil.copytree(DRAWER_TASK.parents[1], room)
+    task_path = room / "tasks" / DRAWER_TASK.name
+    task = json.loads(task_path.read_text())
+    task["objects"][0]["anchor"]["y"] = y
+    task["objects"][0]["anchor"]["rotation"] = rotation
+    task["objects"][0]["anchor"]["slot"] = slot
+    task_path.write_text(json.dumps(task))
+    return task_path
+
+
+# With the drawer pulled open, an egg at -0.1 lies about 25 cm out of the cabinet, so the hand comes down right above
+# it; at 0.02 it lies about 11 cm out, under the drawer above, so the hand comes down in front of it and slides in.
+# Turned across the drawer, the egg is longer than the gap between the fingers, which roll to close across its width.
+@pytest.mark.parametrize("rotation", [0.0, 90.0], ids=["along", "across"])
+@pytest.mark.parametrize("y", [-0.1, 0.02], ids=["far_out", "close_in"])
+def test_hand_comes_down_into_a_drawer_without_touching_it(tmp_path: Path, y: float, rotation: float) -> None:
+    task_scene = load_or_skip(drawer_task_with_egg_at(tmp_path, y, rotation))
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    openings = []
+    egg_spots = []
+    touched = set()
+
+    def note() -> None:
+        states.add(hunt.current)
+        if hunt.current not in INTO_DRAWER:
+            return
+        openings.append(data.joint("cabinet1/drawer_2_slide").qpos[0])
+        egg_spots.append(data.body("egg1").xpos.copy())
+        for contact in data.contact[: data.ncon]:
+            bodies = {model.body(model.geom_bodyid[geom]).name for geom in (contact.geom1, contact.geom2)}
+            if any(name.startswith(ROBOT_PREFIX) for name in bodies) and any(
+                name.startswith("cabinet1/") for name in bodies
+            ):
+                touched.add(tuple(sorted(bodies)))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert INTO_DRAWER <= states
+    assert not touched
+    assert max(openings) - min(openings) < 0.01
+    # The fingers don't push the egg before they grip it.
+    assert max(math.dist(spot, egg_spots[0]) for spot in egg_spots) < 0.005
+    assert egg_in_robot_basket(model, data)
+
+
+@pytest.mark.parametrize("rotation", [0.0, 90.0])
+def test_world_state_shows_which_way_an_egg_lies(tmp_path: Path, rotation: float) -> None:
+    task_scene = load_or_skip(drawer_task_with_egg_at(tmp_path, -0.1, rotation))
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+
+    world = read_world_state(model, data, task_scene.tracked())
+    long_x, long_y = world.find("egg1").long_axis
+    pull_x, pull_y = world.find_drawer("cabinet1/drawer_2").pull
+
+    # Unturned, the egg lies along the drawer's pull; turned a quarter, across it. Either end may come first.
+    along = abs(long_x * pull_x + long_y * pull_y)
+    assert math.hypot(long_x, long_y) == pytest.approx(1.0)
+    assert along == pytest.approx(1.0 if rotation == 0.0 else 0.0, abs=1e-6)
+
+
+# The states in which the hand comes down over the robot's basket and sets the egg in it.
+OVER_BASKET = {
+    "drawer_turn_egg_over_robot_basket",
+    "drawer_line_up_egg_over_robot_basket",
+    "drawer_set_egg_in_robot_basket",
+}
+
+
+def test_robot_steps_aside_from_a_high_open_drawer_to_set_the_egg_down(tmp_path: Path) -> None:
+    # The cabinet's top drawer reaches up to about 0.88 m. Open beside the robot, it's in the way of the hand coming
+    # down to the basket, unless the robot first rolls along the cabinet.
+    task_scene = load_or_skip(drawer_task_with_egg_at(tmp_path, -0.1, slot="drawer_1"))
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    tilts = []
+    stepped = []
+    touched = set()
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+        if hunt.current == "step_aside_from_drawer":
+            stepped.append(data.body("stretch/base_link").xpos[:2].copy())
+        if hunt.current in OVER_BASKET:
+            for contact in data.contact[: data.ncon]:
+                bodies = {model.body(model.geom_bodyid[geom]).name for geom in (contact.geom1, contact.geom2)}
+                if any(name.startswith(ROBOT_PREFIX) for name in bodies) and any(
+                    name.startswith("cabinet1/") for name in bodies
+                ):
+                    touched.add(tuple(sorted(bodies)))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert math.dist(stepped[0], stepped[-1]) > 0.1
+    assert not touched
+    assert max(tilts) < 5
+    assert data.joint("cabinet1/drawer_1_slide").qpos[0] < 0.002
+    assert egg_in_robot_basket(model, data)
+
+
+# The states from setting the egg in the basket up to gripping the drawer's handle again to shut it.
+BASKET_TO_HANDLE = {
+    *OVER_BASKET,
+    "shut_turn_hand_to_handle",
+    "shut_line_up_with_handle",
+    "shut_reach_toward_handle",
+    "shut_reach_around_handle",
+}
+
+
+def test_robot_fetches_an_egg_from_a_deep_high_drawer_and_shuts_it() -> None:
+    # Pulled partly open, the counter's drawer stays in reach of the hand coming back to its handle; the robot steps
+    # aside from it to set the egg in its basket.
+    task_scene = load_or_skip(COUNTER_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    tilts = []
+    touched = set()
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+        if hunt.current in BASKET_TO_HANDLE:
+            for contact in data.contact[: data.ncon]:
+                bodies = {model.body(model.geom_bodyid[geom]).name for geom in (contact.geom1, contact.geom2)}
+                if any(name.startswith(ROBOT_PREFIX) for name in bodies) and any(
+                    name.startswith("counter1/") for name in bodies
+                ):
+                    touched.add((hunt.current, *sorted(bodies)))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=300, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert {"step_aside_from_drawer", "push_drawer_shut"} <= states
+    assert not touched
+    assert max(tilts) < 5
+    assert data.joint("counter1/drawer_1_slide").qpos[0] < 0.002
     assert egg_in_robot_basket(model, data)

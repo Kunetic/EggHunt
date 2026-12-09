@@ -12,6 +12,7 @@ GRASP_ABOVE_LIFT = 0.105  # Meters from the lift's target to the grasp point's h
 ARM_MAX = 0.52  # The arm's longest extension.
 ARM_SPEED = 0.15  # Meters per second the arm is moved at; its motor alone would go about 0.7.
 LIFT_SPEED = 0.2  # Meters per second the lift is moved at; its motor alone would go 1 to 1.5.
+LIFT_MAX = 1.1  # The lift's highest position, from the model's joint range.
 LIFT_MIN_FOR_STOWING = 0.3  # Below this the folded gripper rests on the base.
 # Where the lift starts when the robot is placed. Down at 0, where Menagerie starts it, the wrist sinks into the base,
 # and the robot jolts as the two are pushed apart.

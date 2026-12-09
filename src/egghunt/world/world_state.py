@@ -35,6 +35,8 @@ class ObjectState:
     id: str
     kind: str
     position: tuple[float, float, float]
+    # The level unit direction of its long axis, like an egg's lying on its side; (1, 0) for a thing without one.
+    long_axis: tuple[float, float] = (1.0, 0.0)
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,7 @@ class DrawerState:
     max_opening: float  # Meters it can slide out.
     front: tuple[float, float]  # The middle of the drawer front's outer face, where it is now.
     top: float  # The height of the top edge of the drawer's front.
+    half_width: float = 0.2  # Half the width of the drawer's front, across the way it slides.
 
     def shut(self, point: tuple[float, float, float]) -> tuple[float, float, float]:
         """Where a point on the drawer is when the drawer is shut."""

@@ -191,6 +191,22 @@ def toward_egg(memory: HuntMemory, world: WorldState, egg_id: str) -> tuple[floa
     return (x - world.robot.x) / distance, (y - world.robot.y) / distance
 
 
+def roll_across_egg(memory: HuntMemory, world: WorldState) -> float:
+    """The wrist roll, with the hand pointing down, that has the fingers close across the egg being fetched, on its
+    width rather than its length.
+
+    Pointing down with no roll, the fingers spread along the robot's forward direction; a positive roll turns that
+    clockwise, seen from above. The egg and the fingers are the same either way round, so the roll stays within a
+    quarter turn either way.
+    """
+
+    axis_x, axis_y = world.find(memory.egg_id).long_axis
+    across = math.atan2(axis_y, axis_x) + math.pi / 2
+    roll = world.robot.yaw - across
+
+    return (roll + math.pi / 2) % math.pi - math.pi / 2
+
+
 def height_above(point: PointFn, clearance: float) -> NumberFn:
     """A height some distance above a spot."""
 
@@ -203,13 +219,14 @@ def raised_by(rise: float) -> NumberFn:
     return lambda memory, world: world.robot.lift + GRASP_ABOVE_LIFT + rise
 
 
-def pulled_open(short: float) -> NumberFn:
+def pulled_open(short: float, room: float = 0.0) -> NumberFn:
     """An arm extension that pulls the drawer being opened out as far as it goes, less some distance,
-    from where the arm's target is now."""
+    from where the arm's target is now, but with the arm still out by some room: a drawer deeper than that stays
+    partly in."""
 
     def extension(memory: HuntMemory, world: WorldState) -> float:
         drawer = world.find_drawer(memory.drawer_id)
-        return max(memory.targets["arm"] - (drawer.max_opening - drawer.opening - short), 0.0)
+        return max(memory.targets["arm"] - (drawer.max_opening - drawer.opening - short), room)
 
     return extension
 

@@ -1,0 +1,23 @@
+{
+  "version": 4,
+  "robot_start": {
+    "x": 1.5,
+    "y": 1.5,
+    "rotation": 90
+  },
+  "objects": [
+    {
+      "id": "egg1",
+      "prefab": "egg",
+      "anchor": {
+        "object": "counter1",
+        "slot": "drawer_1",
+        "x": 0.0,
+        "y": -0.15,
+        "rotation": 0
+      }
+    }
+  ],
+  "volumes": [],
+  "seed": 0
+}

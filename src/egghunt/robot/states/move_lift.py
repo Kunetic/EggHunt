@@ -2,12 +2,13 @@
 
 The lift's motor would rush to a new target at 1 to 1.5 m/s. Instead the target
 slides toward the goal at LIFT_SPEED (or a speed of its own), and the state then waits for the lift to settle.
+A goal past the lift's top or bottom becomes the top or bottom.
 """
 
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.states.stand_still import StillWatcher
 from egghunt.robot.states.targets import NumberFn, glide
-from egghunt.robot.stretch_geometry import GRASP_ABOVE_LIFT, LIFT_SPEED
+from egghunt.robot.stretch_geometry import GRASP_ABOVE_LIFT, LIFT_MAX, LIFT_SPEED
 from egghunt.world.world_state import WorldState
 
 
@@ -35,7 +36,8 @@ class MoveLift:
         above_lift = self.above_lift
         if above_lift is None:
             above_lift = world.robot.grasp_point[2] - memory.targets["lift"]
-        self.goal = self.height(memory, world) - above_lift
+        # A goal past the lift's ends couldn't be reached; the lift goes as far as it can instead.
+        self.goal = min(max(self.height(memory, world) - above_lift, 0.0), LIFT_MAX)
         self.last_time = world.time
         self.watcher = StillWatcher()
 

@@ -18,6 +18,19 @@ from scene_toolkit.scene.door_latches import DoorLatch, find_door_latches, is_la
 # Meters from the middle of a lever toward its end, where the robot presses it, about 7 cm from the spindle: far
 # enough out to turn it easily, with room before the end, since the hand slides out along the lever as it tips.
 LEVER_PRESS_SHIFT = 0.015
+LEVEL_AXIS_MIN = 0.1  # Of a body's z axis, at least this much must lie level for it to count as its long axis.
+
+
+def read_long_axis(data: mujoco.MjData, body: str) -> tuple[float, float]:
+    """Return the level unit direction of a body's own z axis, which an egg is long along (see prefabs/egg.py),
+    or (1, 0) when that axis stands nearly upright."""
+
+    axis_x, axis_y = data.body(body).xmat[2], data.body(body).xmat[5]
+    length = math.hypot(axis_x, axis_y)
+    if length < LEVEL_AXIS_MIN:
+        return 1.0, 0.0
+
+    return float(axis_x / length), float(axis_y / length)
 
 
 def read_world_state(
@@ -29,7 +42,10 @@ def read_world_state(
     The floor map doesn't change, so it's built once (see floor_map.py) and passed in.
     """
 
-    objects = [ObjectState(name, kind, tuple(data.body(name).xpos)) for name, kind in tracked.items()]
+    objects = [
+        ObjectState(name, kind, tuple(data.body(name).xpos), read_long_axis(data, name))
+        for name, kind in tracked.items()
+    ]
     robot = read_robot_state(data, read_holding(model, data, tracked))
     doors = tuple(read_door(model, data, latch) for latch in find_door_latches(model))
 
@@ -75,6 +91,7 @@ def read_drawer(model: mujoco.MjModel, data: mujoco.MjData, body: int, joint: in
         max_opening=float(model.jnt_range[joint][1]),
         front=(float(front[0]), float(front[1])),
         top=float(data.geom_xpos[panel][2] + model.geom_size[panel][2]),
+        half_width=float(model.geom_size[panel][0]),
     )
 
 

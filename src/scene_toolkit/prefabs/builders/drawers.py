@@ -15,6 +15,9 @@ from scene_toolkit.scene.wall_geometry import Box
 
 PANEL = 0.018  # Meters; thickness of the frame's boards and the drawer fronts.
 DRAWER_WALL = 0.01  # Meters; thickness of a drawer's bottom, sides and back.
+# Meters from a drawer's face back to the front of the slot inside it: the front panel, and a wall's thickness, since
+# the slot keeps that far from every side.
+SLOT_BEHIND_FACE = PANEL + DRAWER_WALL
 GAP = 0.003  # Meters between a drawer and the frame or the next drawer.
 DRAWER_SIDE_DROP = 0.02  # Meters the drawer's sides stay below its front, so it doesn't rub the one above.
 OPENING_SHARE = 0.9  # How far a drawer can slide out, as a share of the cabinet's depth, like full-extension slides.
