@@ -15,7 +15,7 @@ from egghunt.robot.stretch_geometry import STARTING_TARGETS
 class HuntMemory:
     """The shared memory of the egg hunt."""
 
-    eggs_left: list[str]  # Ids of the eggs still to fetch, in order.
+    eggs_left: list[str]  # Ids of the eggs still to fetch; without a floor map, they're fetched in this order.
     approaches: dict[str, tuple[float, float]]  # For each egg, the level direction to reach toward it.
     drawers: dict[str, str] = field(default_factory=dict)  # For each egg in a drawer, the drawer's id.
     egg_id: str | None = None  # The egg being fetched.

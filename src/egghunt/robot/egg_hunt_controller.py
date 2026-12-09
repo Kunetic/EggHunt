@@ -145,8 +145,11 @@ def hunt_flow() -> Flow:
     """Return the egg hunt's flow, with new states, so every hunt has its own."""
 
     return {
-        # Pick the next egg, or stop when all are in the robot's basket.
-        "choose_egg": (ChooseEgg(), {"found": "get_ready", "none_left": FINISHED, "gave_up": FAILED}),
+        # Pick the nearest egg to drive to, or stop when all are in the robot's basket.
+        "choose_egg": (
+            ChooseEgg(beside(egg_position), drawer_stance),
+            {"found": "get_ready", "none_left": FINISHED, "gave_up": FAILED},
+        ),
         # Raise the lift so the gripper can fold in over the base, then drive beside the egg.
         "get_ready": (MoveLift(fixed(DRIVING_HEIGHT)), {"done": "stow_to_drive"}),
         "stow_to_drive": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "where_is_egg"}),
@@ -458,7 +461,7 @@ def carrying(flow: Flow) -> Flow:
 
 
 def make_egg_hunt(eggs: list[EggTarget]) -> StateMachine:
-    """Make a state machine that fetches the eggs in order and collects them in the robot's basket."""
+    """Make a state machine that fetches the eggs, nearest first, and collects them in the robot's basket."""
 
     memory = HuntMemory(
         eggs_left=[egg.egg_id for egg in eggs],
