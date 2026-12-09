@@ -150,6 +150,18 @@ def beside(
     return stance
 
 
+def toward_egg(memory: HuntMemory, world: WorldState, egg_id: str) -> tuple[float, float]:
+    """The level direction from the robot to an egg: the way to reach for one lying on the floor, so the robot parks
+    on the side it comes from."""
+
+    x, y, _ = world.find(egg_id).position
+    distance = math.hypot(x - world.robot.x, y - world.robot.y)
+    if distance == 0.0:
+        return memory.approaches[egg_id]
+
+    return (x - world.robot.x) / distance, (y - world.robot.y) / distance
+
+
 def height_above(point: PointFn, clearance: float) -> NumberFn:
     """A height some distance above a spot."""
 

@@ -38,7 +38,7 @@ def memory(eggs: list[str]) -> HuntMemory:
 
 def choose(eggs: list[str], floor_map: FloorMap | None) -> str:
     hunt_memory = memory(eggs)
-    assert ChooseEgg(stance, stance).update(hunt_memory, world(floor_map)) == "found"
+    assert ChooseEgg(stance, stance, stance).update(hunt_memory, world(floor_map)) == "found"
     return hunt_memory.egg_id
 
 
@@ -65,7 +65,7 @@ def test_without_a_floor_map_eggs_are_fetched_in_order() -> None:
 
 def test_chosen_egg_leaves_the_list_and_sets_the_reach() -> None:
     hunt_memory = memory(["far", "near"])
-    ChooseEgg(stance, stance).update(hunt_memory, world(open_floor()))
+    ChooseEgg(stance, stance, stance).update(hunt_memory, world(open_floor()))
 
     assert hunt_memory.eggs_left == ["far"]
     assert hunt_memory.approach == (0.0, 1.0)

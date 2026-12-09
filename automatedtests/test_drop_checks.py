@@ -39,6 +39,13 @@ def test_egg_on_the_floor_is_lost() -> None:
     assert CheckDroppedEgg().update(fetching_egg1(), world_with_egg(FLOOR_EGG)) == "lost"
 
 
+def test_egg_that_lay_on_the_floor_to_begin_with_is_tried_again() -> None:
+    memory = fetching_egg1()
+    memory.on_floor.add("egg1")
+
+    assert CheckDroppedEgg().update(memory, world_with_egg(FLOOR_EGG)) == "on_surface"
+
+
 def test_egg_is_given_up_after_too_many_tries() -> None:
     memory = fetching_egg1()
     outcomes = [CheckDroppedEgg().update(memory, world_with_egg(TABLE_TOP_EGG)) for _ in range(MAX_ATTEMPTS)]

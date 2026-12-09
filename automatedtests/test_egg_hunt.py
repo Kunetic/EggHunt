@@ -21,6 +21,7 @@ from egghunt.world.sim_reader import read_robot_state, read_world_state
 TEST_TASK = Path(__file__).parent / "data" / "test_room" / "tasks" / "test_task.json"
 DOOR_TASK = Path(__file__).parent / "data" / "door_rooms" / "tasks" / "door_task.json"
 DRAWER_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "drawer_task.json"
+FLOOR_TASK = Path(__file__).parent / "data" / "drawer_room" / "tasks" / "floor_task.json"
 TABLE_HEIGHT = 0.75  # The test room's table.
 
 
@@ -179,6 +180,30 @@ def test_world_state_shows_the_drawers() -> None:
     # The cabinet's face is where the drawer's front is when shut; a point 0.1 m in front of it is out by 0.1 m.
     face_y = drawer.front[1] + 0.2
     assert drawer.out_of_furniture(2.0, face_y - 0.1) == pytest.approx(0.1)
+
+
+def test_robot_picks_an_egg_up_from_the_floor_into_its_basket() -> None:
+    # The egg lies on the drawer room's floor, off to the robot's right.
+    task_scene = load_or_skip(FLOOR_TASK)
+    model = task_scene.spec.compile()
+    data = mujoco.MjData(model)
+    hunt = make_egg_hunt(task_scene.eggs)
+    states = set()
+    tilts = []
+
+    def note() -> None:
+        states.add(hunt.current)
+        tilts.append(math.degrees(math.acos(min(1.0, data.body("stretch/base_link").xmat[8]))))
+
+    assert task_scene.eggs[0].on_floor
+    assert task_scene.eggs[0].position == pytest.approx((3.0, 1.2, EGG_RADIUS))
+
+    run_controller(model, data, hunt, task_scene.tracked(), max_seconds=200, after_tick=note)
+
+    assert not hunt.failed, f"Failed in state {hunt.failed_in}"
+    assert {"reach_over_floor_egg", "lower_to_floor_egg", "floor_set_egg_in_robot_basket"} <= states
+    assert max(tilts) < 5
+    assert egg_in_robot_basket(model, data)
 
 
 def test_robot_fetches_an_egg_from_a_drawer_and_shuts_it_with_the_egg_in_its_basket() -> None:

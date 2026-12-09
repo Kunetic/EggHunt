@@ -24,8 +24,10 @@ GRIPPER_OPEN = 0.04
 # away when the gripper opens.
 GRIPPER_CLOSED = -0.01
 
-# With the wrist pointing the gripper straight down, the grasp point lies this much lower than with it straight.
+# With the wrist pointing the gripper straight down, the grasp point lies this much lower than with it straight,
+# and this far sideways from the base's center with the arm pulled in: about 5 cm past the base's side.
 DOWN_GRASP_ABOVE_LIFT = GRASP_ABOVE_LIFT - 0.244
+DOWN_SIDE_REACH = ARM_SIDE_REACH - 0.296
 # With the wrist turned (WRIST_TURNED), the grasp point lies this far forward of the base's center, and this far
 # sideways with the arm pulled in; it's as high as with the wrist straight.
 TURNED_FORWARD_REACH = 0.248

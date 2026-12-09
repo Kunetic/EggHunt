@@ -10,7 +10,7 @@ from dataclasses import replace
 
 from egghunt.robot.hunt_memory import HuntMemory
 from egghunt.robot.path_planner import plan_path
-from egghunt.robot.states.targets import PointFn
+from egghunt.robot.states.targets import PointFn, toward_egg
 from egghunt.world.world_state import WorldState
 
 DRAWER_EXTRA = 1.0  # Meters of driving an egg in a drawer counts as further away.
@@ -19,12 +19,13 @@ DRAWER_EXTRA = 1.0  # Meters of driving an egg in a drawer counts as further awa
 class ChooseEgg:
     """Takes the egg left that's nearest to drive to, with the direction to reach toward it."""
 
-    def __init__(self, egg_stance: PointFn, drawer_stance: PointFn) -> None:
-        """egg_stance and drawer_stance give where the robot parks to fetch the memory's egg: one lying on top of
-        something, or one in the memory's drawer."""
+    def __init__(self, egg_stance: PointFn, drawer_stance: PointFn, floor_stance: PointFn) -> None:
+        """egg_stance, drawer_stance and floor_stance give where the robot parks to fetch the memory's egg: one lying
+        on top of something, one in the memory's drawer, or one on the floor."""
 
         self.egg_stance = egg_stance
         self.drawer_stance = drawer_stance
+        self.floor_stance = floor_stance
 
     def enter(self, memory: HuntMemory, world: WorldState) -> None:
         pass
@@ -51,10 +52,13 @@ class ChooseEgg:
         infinite when there's no way there."""
 
         drawer_id = memory.drawers.get(egg_id)
-        if drawer_id is None:
+        extra = 0.0
+        if egg_id in memory.on_floor:
+            trial = replace(memory, egg_id=egg_id, approach=toward_egg(memory, world, egg_id))
+            x, y, _ = self.floor_stance(trial, world)
+        elif drawer_id is None:
             trial = replace(memory, egg_id=egg_id, approach=memory.approaches[egg_id])
             x, y, _ = self.egg_stance(trial, world)
-            extra = 0.0
         else:
             pull_x, pull_y = world.find_drawer(drawer_id).pull[:2]
             trial = replace(memory, egg_id=egg_id, drawer_id=drawer_id, approach=(-pull_x, -pull_y))

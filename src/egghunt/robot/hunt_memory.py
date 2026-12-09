@@ -18,6 +18,7 @@ class HuntMemory:
     eggs_left: list[str]  # Ids of the eggs still to fetch; without a floor map, they're fetched in this order.
     approaches: dict[str, tuple[float, float]]  # For each egg, the level direction to reach toward it.
     drawers: dict[str, str] = field(default_factory=dict)  # For each egg in a drawer, the drawer's id.
+    on_floor: set[str] = field(default_factory=set)  # The eggs lying on the floor, reached from any side.
     egg_id: str | None = None  # The egg being fetched.
     approach: tuple[float, float] = (1.0, 0.0)  # The level direction the arm reaches in, for the current target.
     failed_attempts: dict[str, int] = field(default_factory=dict)  # For each egg, how many tries to fetch it failed.

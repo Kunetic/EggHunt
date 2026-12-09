@@ -39,6 +39,7 @@ from egghunt.robot.states.press_lever import PressLever
 from egghunt.robot.states.roll_door_open import RollDoorOpen
 from egghunt.robot.states.set_pose import SetPose
 from egghunt.robot.states.targets import (
+    NumberFn,
     beside,
     door_stance,
     drawer_front,
@@ -64,6 +65,7 @@ from egghunt.robot.states.together import Together
 from egghunt.robot.states.where_is_egg import WhereIsEgg
 from egghunt.robot.stretch_geometry import (
     DOWN_GRASP_ABOVE_LIFT,
+    DOWN_SIDE_REACH,
     GRASP_ABOVE_LIFT,
     GRIPPER_AJAR,
     GRIPPER_CLOSED_POSE,
@@ -73,12 +75,12 @@ from egghunt.robot.stretch_geometry import (
     TURNED_FORWARD_REACH,
     TURNED_SIDE_REACH,
     WRIST_AHEAD,
+    WRIST_AWAY_FROM_HANDLE,
     WRIST_DOWN,
     WRIST_FORWARD_LEFT,
     WRIST_OVER_BASKET,
     WRIST_STOWED,
     WRIST_STRAIGHT,
-    WRIST_AWAY_FROM_HANDLE,
     WRIST_TILTED_STOWED,
     WRIST_TOWARD_HANDLE,
 )
@@ -126,8 +128,9 @@ DRAWER_GRIP_OPEN = {"gripper": 0.01}  # Open the fingers about 6 cm to each side
 DESCENT_OUT = 0.17
 DRAWER_REACH_SPEED = 0.05  # Meters per second the open fingers slide in around an egg in a drawer.
 # Meters below an egg's middle to bring the grasp point, pointing down: the fingertips' pads reach about 5 cm up from
-# it, so they then hold the egg around its middle, not by its top. It leaves them about 7 mm above the drawer's bottom.
-DRAWER_GRIP_BELOW = 0.015
+# it, so they then hold the egg around its middle, not by its top. It leaves them about 7 mm above what the egg
+# lies on, like the floor or a drawer's bottom.
+DOWN_GRIP_BELOW = 0.015
 EGG_LIFT_IN_DRAWER = 0.02  # Meters a gripped egg is lifted off the drawer's bottom before it's moved.
 DRAWER_PUSH_SPEED = 0.05  # Meters per second the arm pushes a drawer shut at, by its handle.
 # Meters past where the handle is with the drawer shut that the hand pushes toward: the bar slips a little in the
@@ -139,6 +142,7 @@ DRAWER_SHUT = 0.001  # Meters out a drawer may still be, to count as shut.
 PLACING_GAP = 0.01
 retracted = fixed(0.0)
 drawer_stance = beside(shut_grip_spot, DRAWER_GRIP_EXTENSION, TURNED_SIDE_REACH, TURNED_FORWARD_REACH)
+floor_stance = beside(egg_position, side_reach=DOWN_SIDE_REACH)
 
 
 def hunt_flow() -> Flow:
@@ -147,7 +151,7 @@ def hunt_flow() -> Flow:
     return {
         # Pick the nearest egg to drive to, or stop when all are in the robot's basket.
         "choose_egg": (
-            ChooseEgg(beside(egg_position), drawer_stance),
+            ChooseEgg(beside(egg_position), drawer_stance, floor_stance),
             {"found": "get_ready", "none_left": FINISHED, "gave_up": FAILED},
         ),
         # Raise the lift so the gripper can fold in over the base, then drive beside the egg.
@@ -155,9 +159,15 @@ def hunt_flow() -> Flow:
         "stow_to_drive": (SetPose(WRIST_STOWED, WRIST_SECONDS), {"done": "where_is_egg"}),
         "where_is_egg": (
             WhereIsEgg(drawer_stance),
-            {"on_top": "drive_to_egg", "in_drawer": "drive_to_drawer", "beside_open_drawer": "face_drawer"},
+            {
+                "on_top": "drive_to_egg",
+                "on_floor": "drive_to_floor_egg",
+                "in_drawer": "drive_to_drawer",
+                "beside_open_drawer": "face_drawer",
+            },
         ),
         **fetching_from_drawer(),
+        **fetching_from_floor(),
         "drive_to_egg": (DriveTo(beside(egg_position)), {"done": "face_egg", "door": "door_to_egg"}),
         **opening_door("door_to_egg", back_to="drive_to_egg"),
         "face_egg": (FaceSide(), {"done": "line_up_with_egg"}),
@@ -305,11 +315,8 @@ def fetching_from_drawer() -> Flow:
     is shut, it grips the handle's bar from above and below and pulls the drawer open with the arm. Then it points
     the hand down, brings it down into the drawer in front of the egg, slides the fingers in around the egg and
     grips it. It lifts the egg out the same way and sets it down in the robot's basket. Then, with the hand empty,
-    it turns the hand again and bumps the drawer shut with its wrist.
+    it grips the handle again and pushes the drawer shut by it.
     """
-
-    def down(height) -> MoveLift:
-        return MoveLift(height, DOWN_GRASP_ABOVE_LIFT)
 
     def drawer_is_shut(memory: HuntMemory, world: WorldState) -> bool:
         return world.find_drawer(memory.drawer_id).opening <= DRAWER_SHUT
@@ -345,7 +352,7 @@ def fetching_from_drawer() -> Flow:
         ),
         # Come down into the drawer in front of the egg, clear of the drawer above, slide in around it and grip it.
         "lower_into_drawer": (
-            down(height_above(egg_position, -DRAWER_GRIP_BELOW)),
+            down(height_above(egg_position, -DOWN_GRIP_BELOW)),
             {"done": "reach_around_drawer_egg"},
         ),
         "reach_around_drawer_egg": (
@@ -454,6 +461,58 @@ def opening_door(name: str, back_to: str) -> Flow:
     }
 
 
+def fetching_from_floor() -> Flow:
+    """Return the states that pick up the egg lying on the floor and put it in the robot's basket, then go on with
+    the next egg.
+
+    With the wrist straight, the hand can't come down to the floor, so it picks the egg up pointing down, like from
+    a drawer. The robot parks beside the egg, raises the hand so that, pointing down, it's clear of the base, and
+    straightens it. Then, all at once, it points the hand down, rolls to line up with the egg and reaches out over it.
+    Pointing down, the hand comes in closer, so the reach follows it as it turns. It lowers the open hand around the
+    egg and grips it, lifts it back up and pulls it in, then folds it in over the base and sets it down in the
+    robot's basket.
+    """
+
+    return {
+        "drive_to_floor_egg": (DriveTo(floor_stance), {"done": "face_floor_egg", "door": "door_to_floor_egg"}),
+        **opening_door("door_to_floor_egg", back_to="drive_to_floor_egg"),
+        "face_floor_egg": (FaceSide(), {"done": "raise_over_floor_egg"}),
+        "raise_over_floor_egg": (down(fixed(FOLD_HEIGHT)), {"done": "straighten_over_floor_egg"}),
+        "straighten_over_floor_egg": (SetPose(WRIST_STRAIGHT, WRIST_SECONDS), {"done": "reach_over_floor_egg"}),
+        "reach_over_floor_egg": (
+            Together(
+                SetPose({**WRIST_DOWN, **GRIPPER_OPENED}, WRIST_SECONDS),
+                LineUp(egg_position, from_grasp=True),
+                MoveArm(reach_from_grasp(egg_position), follow=True),
+            ),
+            {"done": "lower_to_floor_egg"},
+        ),
+        "lower_to_floor_egg": (down(height_above(egg_position, -DOWN_GRIP_BELOW)), {"done": "grip_floor_egg"}),
+        "grip_floor_egg": (SetPose(GRIPPER_CLOSED_POSE, GRIP_SECONDS), {"done": "check_floor_grip"}),
+        "check_floor_grip": (CheckGrip(), {"holding": "lift_floor_egg", "empty": "egg_dropped"}),
+        **carrying(
+            {
+                # Lift the egg back up, pull it in, then rise to driving height while folding it in over the base.
+                "lift_floor_egg": (down(fixed(FOLD_HEIGHT)), {"done": "pull_floor_egg_in"}),
+                "pull_floor_egg_in": (MoveArm(retracted), {"done": "stow_floor_egg"}),
+                "stow_floor_egg": (
+                    Together(
+                        MoveLift(highest(raised_by(0.0), fixed(DRIVING_HEIGHT))), SetPose(WRIST_STOWED, WRIST_SECONDS)
+                    ),
+                    {"done": "floor_tilt_held_egg"},
+                ),
+            }
+        ),
+        **putting_egg_in_robot_basket(then="choose_egg", prefix="floor_"),
+    }
+
+
+def down(height: NumberFn) -> MoveLift:
+    """Move the lift to bring the grasp point, with the hand pointing down, to a height."""
+
+    return MoveLift(height, DOWN_GRASP_ABOVE_LIFT)
+
+
 def carrying(flow: Flow) -> Flow:
     """Make every state in a part of the flow also listen for the egg dropping out of the hand."""
 
@@ -467,6 +526,7 @@ def make_egg_hunt(eggs: list[EggTarget]) -> StateMachine:
         eggs_left=[egg.egg_id for egg in eggs],
         approaches={egg.egg_id: egg.approach for egg in eggs},
         drawers={egg.egg_id: egg.drawer for egg in eggs if egg.drawer},
+        on_floor={egg.egg_id for egg in eggs if egg.on_floor},
     )
 
     return StateMachine(hunt_flow(), "choose_egg", memory)
