@@ -47,9 +47,12 @@ WRIST_DOWN = {"wrist_yaw": 0.0, "wrist_pitch": -1.57, "wrist_roll": 0.0}
 # a drawer handle's bar. Along the arm, past the grasp point, the gripper's body sticks out about 4.5 cm,
 # and the wrist about 5 cm, 6 to 11 cm above the grasp point.
 WRIST_TURNED = {"wrist_yaw": 1.57, "wrist_pitch": 0.0, "wrist_roll": -1.57}
-# WRIST_TURNED, but yawed a little back toward the arm's direction, for a drawer's handle: the hand then reaches a little
-# further out, keeping the wrist clear of the drawer's front.
+# WRIST_TURNED, but yawed a little toward the way the arm reaches, for a drawer's handle: the hand then reaches
+# a little further out, keeping the wrist clear of the drawer's front.
 WRIST_TOWARD_HANDLE = {**WRIST_TURNED, "wrist_yaw": 1.37}
+# WRIST_TURNED, but yawed back toward the arm itself, to get the open hand away from a drawer's handle: from
+# WRIST_TOWARD_HANDLE, the grasp point swings about 17 cm back from the drawer's front, with the arm left where it is.
+WRIST_AWAY_FROM_HANDLE = {**WRIST_TURNED, "wrist_yaw": 2.0}
 # Pointing level along the robot's forward direction, rolled so the fingers close up and down, for a door's lever on
 # the robot's right: the lower finger then lies across the lever. It's WRIST_TURNED, but the grasp point sits this far
 # sideways with the arm pulled in, as measured in the simulation, where the turned wrist sags a little under the hand.

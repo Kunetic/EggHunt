@@ -78,6 +78,7 @@ from egghunt.robot.stretch_geometry import (
     WRIST_OVER_BASKET,
     WRIST_STOWED,
     WRIST_STRAIGHT,
+    WRIST_AWAY_FROM_HANDLE,
     WRIST_TILTED_STOWED,
     WRIST_TOWARD_HANDLE,
 )
@@ -220,14 +221,17 @@ def gripping_drawer_handle(then: str, prefix: str = "") -> Flow:
 
 def letting_go_of_drawer_handle(then: str, prefix: str = "") -> Flow:
     """Return the states that let go of the handle of the memory's drawer and back the hand away from it, starting
-    with the state called prefix + "let_go_of_handle", then go on to then."""
+    with the state called prefix + "let_go_of_handle", then go on to then.
+
+    The hand backs away by turning toward the arm: with a drawer pulled all the way out, the arm may be all the way in.
+    """
 
     return {
         f"{prefix}let_go_of_handle": (
             SetPose(HANDLE_GRIP_OPEN, GRIP_SECONDS),
             {"done": f"{prefix}back_off_from_handle"},
         ),
-        f"{prefix}back_off_from_handle": (MoveArm(reach_from_grasp(grip_spot, -HANDLE_APPROACH_GAP)), {"done": then}),
+        f"{prefix}back_off_from_handle": (SetPose(WRIST_AWAY_FROM_HANDLE, WRIST_SECONDS), {"done": then}),
     }
 
 
