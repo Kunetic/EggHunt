@@ -6,7 +6,10 @@ and the floor kept free in front of them:
 - a wall piece stands with its back against a wall of the room, anchored to that wall, at a random spot;
 - a front_of piece stands a gap in front of its host, anchored to it, like a coffee table before the couch;
 - a center piece stands on open floor, with room all round it, like a dining table;
-- around pieces are chairs, anchored to their host table, along its sides.
+- around pieces are chairs, anchored to their host table, along its sides, or seats like armchairs and a second
+  couch, anchored a gap off some sides of their host, like a coffee table, facing it. Seats always leave one side
+  of their host free, for the robot to reach its top from.
+A piece with a smallest room area only goes in rooms at least that big.
 A piece that doesn't fit is left out. Then a check handed in by the caller (the robot's, see egghunt) names the
 pieces and volumes that keep the robot from getting where it must; those are taken out, with everything anchored
 to them, until the check passes. The same apartment and seed always give the same furniture.
@@ -111,6 +114,7 @@ class Furnisher:
         self.layout = layout
         self.catalog = catalog
         self.rng = rng
+        self.taken_sides: dict[str, set[str]] = {}  # The sides of each piece that other pieces stand at, by its id.
 
     def furnish_room(self, room: PlacedRoom, rules: list[PieceRule]) -> None:
         """Place a room's pieces in order, each by chance, leaving out any that doesn't fit."""
@@ -120,7 +124,10 @@ class Furnisher:
         zones: dict[str, Rect] = {}  # The floor kept free in front of (or around) each piece, by its id.
         roles: dict[str, str] = {}  # The id of the piece that plays each role, for pieces placed relative to it.
         for rule in rules:
-            if self.rng.random() >= rule.chance:
+            if room.area < rule.min_area or self.rng.random() >= rule.chance:
+                continue
+            if rule.place == "around" and rule.sides:
+                self.place_seats(rule, roles.get(rule.host), space, bodies, zones)
                 continue
             if rule.place == "around":
                 self.place_chairs(rule, roles.get(rule.host), space, bodies)
@@ -137,6 +144,8 @@ class Furnisher:
                 if zone:
                     zones[item.id] = zone
                 roles[rule.role] = item.id
+                if rule.place == "front_of":
+                    self.taken_sides[item.id] = {"back"}  # Its back faces its host.
 
     def place_piece(
         self,
@@ -287,6 +296,54 @@ class Furnisher:
                 self.add(chair, rule)
                 bodies[chair.id] = body
                 others.append(body)
+
+    def place_seats(
+        self,
+        rule: PieceRule,
+        host_id: str | None,
+        space: RoomSpace,
+        bodies: dict[str, Rect],
+        zones: dict[str, Rect],
+    ) -> None:
+        """Set seats a gap off some of the sides of their host, each facing it, up to the rule's count, always leaving
+        one of the host's four sides free, and leaving out any seat that doesn't fit."""
+
+        if host_id is None:
+            return
+        host = next(item for item in self.layout.objects if item.id == host_id)
+        min_x, max_x, min_y, max_y = self.catalog.describe(host.prefab, host.params).footprint
+        params = draw_params(self.rng, rule.params)
+        front = -self.catalog.describe(rule.prefab, params).footprint[2]  # From a seat's middle to its front.
+
+        # A seat's front is its -y side; each spot turns it to face the host.
+        spots = {
+            "left": (min_x - rule.gap - front, (min_y + max_y) / 2, 90.0),
+            "right": (max_x + rule.gap + front, (min_y + max_y) / 2, -90.0),
+            "opposite": ((min_x + max_x) / 2, min_y - rule.gap - front, 180.0),
+        }
+        sides = list(rule.sides)
+        self.rng.shuffle(sides)
+        wanted = self.rng.randint(*rule.count) if rule.count else len(sides)
+        taken = self.taken_sides.setdefault(host_id, set())
+
+        # The floor kept free before the host and the piece it stands in front of is where seats go.
+        near = {host_id, host.anchor.object if isinstance(host.anchor, ObjectAnchor) else None}
+        kept_free = [zone for item_id, zone in zones.items() if item_id not in near]
+        placed = 0
+        for side in sides:
+            if placed == wanted or len(taken) >= 3:
+                break
+            if side in taken:
+                continue
+            x, y, rotation = spots[side]
+            anchor = ObjectAnchor(host_id, round(x, 3), round(y, 3), rotation)
+            seat = PlacedObject(self.layout.new_id(self.prefix(rule)), rule.prefab, anchor, params)
+            spot = self.check_spot(seat, rule, space, list(bodies.values()), kept_free)
+            if spot:
+                self.add(seat, rule)
+                bodies[seat.id] = spot[1]
+                taken.add(side)
+                placed += 1
 
     def add(self, item: PlacedObject, rule: PieceRule) -> None:
         """Add a piece to the layout, with a volume on each of its slots the rule gives props for."""

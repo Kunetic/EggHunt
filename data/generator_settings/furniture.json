@@ -18,6 +18,17 @@
         "volumes": [{"slot": "top", "prefabs": {"mug": 1.0}, "count": [0, 2]}]
       },
       {
+        "role": "second_couch", "prefab": "couch", "place": "around", "host": "coffee_table", "sides": ["opposite"],
+        "gap": 0.4, "chance": 0.5, "min_area": 28,
+        "params": {"size": [[1.6, 2.0], [0.85, 0.95], 0.85]},
+        "volumes": [{"slot": "seat", "prefabs": {"basket": 1.0}, "count": [0, 1]}]
+      },
+      {
+        "role": "armchair", "prefab": "couch", "place": "around", "host": "coffee_table", "sides": ["left", "right"],
+        "count": [1, 2], "gap": 0.4, "chance": 0.7, "min_area": 18,
+        "params": {"size": [[0.8, 0.85], [0.8, 0.85], 0.85]}
+      },
+      {
         "role": "bookcase", "prefab": "bookcase", "place": "wall", "chance": 0.8, "front_clear": 1.0,
         "params": {"size": [[0.6, 1.0], 0.32, [1.6, 2.0]], "shelves": 4},
         "volumes": [

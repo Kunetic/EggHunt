@@ -14,6 +14,7 @@ from pathlib import Path
 from scene_toolkit.generation.apartment_settings import draw
 
 PLACES = ("wall", "front_of", "center", "around")
+SIDES = ("left", "right", "opposite")  # The sides of its host a seat placed around it may take.
 
 
 @dataclass(frozen=True)
@@ -30,9 +31,10 @@ class PieceRule:
     """One piece of furniture: its role in its set, its prefab and settings, and how it's placed.
 
     place is "wall" (back against a wall), "front_of" (in front of its host), "center" (on open floor) or
-    "around" (chairs around their host table). front_clear is the floor kept free in front of a wall piece,
-    clear the floor kept free all round a center piece. A piece with units is as long as a number of units of
-    unit_width that fits along its wall.
+    "around" (chairs around their host table, or with sides, seats a gap off those sides of their host, out of
+    "left", "right" and "opposite", count of them at most). front_clear is the floor kept free in front of a wall
+    piece, clear the floor kept free all round a center piece. A piece with units is as long as a number of units
+    of unit_width that fits along its wall. A piece with min_area only goes in a room at least that big.
     """
 
     role: str
@@ -47,6 +49,9 @@ class PieceRule:
     units: tuple[int, int] | None = None
     unit_width: float = 0.0
     volumes: list[VolumeRule] = field(default_factory=list)
+    min_area: float = 0.0
+    sides: tuple[str, ...] | None = None
+    count: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -75,8 +80,12 @@ def piece_rule(data: dict) -> PieceRule:
         VolumeRule(volume["slot"], volume["prefabs"], tuple(volume["count"])) for volume in data.get("volumes", [])
     ]
     units = tuple(data["units"]) if "units" in data else None
+    sides = tuple(data["sides"]) if "sides" in data else None
+    if sides and not set(sides) <= set(SIDES):
+        raise ValueError(f"A seat goes on the sides {', '.join(SIDES)} of its host, not {sides}")
+    count = tuple(data["count"]) if "count" in data else None
 
-    return PieceRule(**{**data, "units": units, "volumes": volumes})
+    return PieceRule(**{**data, "units": units, "volumes": volumes, "sides": sides, "count": count})
 
 
 def draw_params(rng: random.Random, params: dict) -> dict:

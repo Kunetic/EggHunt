@@ -131,3 +131,29 @@ def test_the_check_takes_out_a_counter_whose_drawers_face_a_wall_too_close():
     blocked = replace(layout, objects=[*layout.objects, blocker])
 
     assert counter.id in CHECK(blocked, apartment.rooms)
+
+
+def test_bigger_living_rooms_get_more_seats_and_every_coffee_table_keeps_a_side_free(furnished):
+    smallest = {"armchair": 18.0, "second_couch": 28.0}
+    seen = set()
+    for apartment in furnished:
+        layout = apartment.layout
+        poses = resolve_poses(layout, layout.objects, CATALOG)
+        for item in layout.objects:
+            role = item.id.rstrip("0123456789")
+            if role in smallest:
+                seen.add(role)
+                center = piece_rect(item, poses).center
+                room = next(room for room in apartment.rooms if any(part.contains(center) for part in room.parts))
+                assert room.area >= smallest[role], f"seed {apartment.seed}: {item.id} in {room.name}"
+
+        # The couch stands at one side of its coffee table; seats take at most two more.
+        for table in [item for item in layout.objects if item.id.startswith("coffee_table")]:
+            seats = [
+                item
+                for item in layout.objects
+                if isinstance(item.anchor, ObjectAnchor) and item.anchor.object == table.id
+            ]
+            assert len(seats) <= 2, f"seed {apartment.seed}: {table.id}"
+
+    assert seen == set(smallest)
