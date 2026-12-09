@@ -2,14 +2,19 @@
 
 Each picture shows the rooms with their names and areas, the walls (outer walls darker), the windows in blue,
 and each door's leaf swung open with the arc it sweeps. Doors to the outside are drawn in red.
+Furniture is drawn as brown outlines named by its role, and the volumes props fill as dashed green outlines.
 The pictures are plain SVG inside a plain HTML page, so any browser shows them without extra software.
 """
 
 import html
 
 from scene_toolkit.generation.apartment_generator import GeneratedApartment
+from scene_toolkit.generation.furniture_space import footprint_rect
 from scene_toolkit.generation.room_program import PlacedRoom
 from scene_toolkit.layout.layout_file import Layout, Opening, Wall
+from scene_toolkit.layout.placed_objects import ObjectAnchor
+from scene_toolkit.placement.poses import resolve_poses
+from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 
 SCALE = 32  # Pixels per meter.
 PADDING = 20  # Pixels around the drawing.
@@ -24,8 +29,8 @@ ROOM_COLORS = {
 }
 
 
-def draw_apartment(apartment: GeneratedApartment) -> str:
-    """Return an SVG picture of an apartment seen from above."""
+def draw_apartment(apartment: GeneratedApartment, catalog: PrefabCatalog) -> str:
+    """Return an SVG picture of an apartment seen from above, with its furniture."""
 
     layout = apartment.layout
     xs = [node.x for node in layout.nodes.values()]
@@ -40,6 +45,7 @@ def draw_apartment(apartment: GeneratedApartment) -> str:
     walls = {wall.id: wall for wall in layout.walls}
     parts += [draw_wall(layout, wall, at) for wall in layout.walls]
     parts += [draw_opening(layout, walls[opening.wall], opening, at) for opening in layout.openings]
+    parts += draw_furniture(layout, catalog, at)
     size = (round(width * SCALE + 2 * PADDING), round(depth * SCALE + 2 * PADDING))
 
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size[0]}" height="{size[1]}">{"".join(parts)}</svg>'
@@ -128,7 +134,51 @@ def point_along(start, end, length: float, distance: float) -> tuple[float, floa
     return start.x + (end.x - start.x) * share, start.y + (end.y - start.y) * share
 
 
-def review_page(apartments: list[GeneratedApartment], folders: list[str]) -> str:
+def draw_furniture(layout: Layout, catalog: PrefabCatalog, at) -> list[str]:
+    """Draw every piece's footprint with its role, and every volume on a slot as a dashed outline."""
+
+    poses = resolve_poses(layout, layout.objects, catalog)
+    shapes = []
+    for item in layout.objects:
+        rect = footprint_rect(poses[item.id], catalog.describe(item.prefab, item.params).footprint)
+        role = html.escape(item.id.rstrip("0123456789").replace("_", " "))
+        shapes.append(svg_rect(rect, at, 'fill="#c8a27a" fill-opacity="0.55" stroke="#6b4a2b" stroke-width="1"'))
+        (left, top), (right, bottom) = at(rect.x0, rect.y1), at(rect.x1, rect.y0)
+        shapes.append(
+            f'<text x="{(left + right) / 2}" y="{(top + bottom) / 2 + 3}" font-size="8" text-anchor="middle" '
+            f'fill="#3d2a17">{role}</text>'
+        )
+
+    # A volume's outline is its slot's, as the slot ends up with its piece.
+    by_id = {item.id: item for item in layout.objects}
+    for volume in layout.volumes:
+        if isinstance(volume.anchor, ObjectAnchor) and volume.anchor.slot and volume.anchor.object in by_id:
+            host = by_id[volume.anchor.object]
+            pose = poses[host.id]
+            slot = catalog.describe(host.prefab, host.params).slots[volume.anchor.slot]
+            half_x, half_y = abs(slot.half_size[0]), abs(slot.half_size[1])
+            footprint = (
+                slot.center[0] - half_x,
+                slot.center[0] + half_x,
+                slot.center[1] - half_y,
+                slot.center[1] + half_y,
+            )
+            shapes.append(
+                svg_rect(footprint_rect(pose, footprint), at, 'fill="none" stroke="#2e8b57" stroke-dasharray="2,2"')
+            )
+
+    return shapes
+
+
+def svg_rect(rect, at, style: str) -> str:
+    """Return an SVG rectangle for a rectangle on the plan."""
+
+    (left, top), (right, bottom) = at(rect.x0, rect.y1), at(rect.x1, rect.y0)
+
+    return f'<rect x="{left}" y="{top}" width="{round(right - left, 1)}" height="{round(bottom - top, 1)}" {style}/>'
+
+
+def review_page(apartments: list[GeneratedApartment], folders: list[str], catalog: PrefabCatalog) -> str:
     """Return a web page with every apartment's picture and a short description, in a grid."""
 
     cards = []
@@ -145,7 +195,7 @@ def review_page(apartments: list[GeneratedApartment], folders: list[str]) -> str
             f"{doors} doors, {windows} windows · {apartment.tries} tr{'ies' if apartment.tries > 1 else 'y'}"
             f"<br><code>{html.escape(folder)}</code>"
         )
-        cards.append(f'<div class="card">{draw_apartment(apartment)}<p>{caption}</p></div>')
+        cards.append(f'<div class="card">{draw_apartment(apartment, catalog)}<p>{caption}</p></div>')
 
     style = (
         "body{font-family:sans-serif;margin:20px;background:#fafafa}"
@@ -155,7 +205,8 @@ def review_page(apartments: list[GeneratedApartment], folders: list[str]) -> str
     )
     legend = (
         "<p>Dark walls face outside, grey walls are inside. Blue: windows. "
-        "Red: doors to the outside, purple: inside doors, each drawn swung open with the arc it sweeps.</p>"
+        "Red: doors to the outside, purple: inside doors, each drawn swung open with the arc it sweeps. "
+        "Brown: furniture; dashed green: volumes that props fill.</p>"
     )
 
     return (

@@ -9,6 +9,7 @@ on. The check builds the bare apartment (walls and doors) in MuJoCo, and reads i
 """
 
 from collections import deque
+from dataclasses import dataclass
 
 import mujoco
 import numpy as np
@@ -24,23 +25,47 @@ from scene_toolkit.layout.layout_file import Layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.scene.door_latches import find_door_latches
-from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.scene.scene_builder import BuiltScene, build_scene
 
 Point = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Floor:
+    """An apartment built in MuJoCo, as the robot would know it: its floor map, the map's open stretches, and the
+    doors."""
+
+    built: BuiltScene
+    model: mujoco.MjModel
+    data: mujoco.MjData
+    floor_map: FloorMap
+    regions: np.ndarray
+    doors: dict[str, DoorState]
 
 
 def robot_door_check(layout: Layout, spots: dict[str, list[Point]]) -> set[str]:
     """Return the ids of the doors the robot can open from each of their spots, one spot per room beside a door."""
 
-    # Build the bare apartment, and the floor map and doors the robot would know.
-    model = build_scene(layout, PrefabCatalog(PrefabLibrary([]))).spec.compile()
+    floor = read_floor(layout, PrefabCatalog(PrefabLibrary([])))
+
+    return {
+        door_id
+        for door_id, door in floor.doors.items()
+        if door_opens(floor.floor_map, floor.regions, door, spots[door_id])
+    }
+
+
+def read_floor(layout: Layout, catalog: PrefabCatalog) -> Floor:
+    """Build an apartment, with its furniture from the catalog, and read its floor map and doors."""
+
+    built = build_scene(layout, catalog)
+    model = built.spec.compile()
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     floor_map = build_floor_map(model, data, STOWED_RADIUS + MAP_MARGIN)
-    regions = label_regions(floor_map)
     doors = {latch.name: read_door(model, data, latch) for latch in find_door_latches(model)}
 
-    return {door_id for door_id, door in doors.items() if door_opens(floor_map, regions, door, spots[door_id])}
+    return Floor(built, model, data, floor_map, label_regions(floor_map), doors)
 
 
 def door_opens(floor_map: FloorMap, regions: np.ndarray, door: DoorState, spots: list[Point]) -> bool:
