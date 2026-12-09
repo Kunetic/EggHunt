@@ -28,6 +28,7 @@ class ApartmentSettings:
     open_plan_chance: float  # The chance that living room, kitchen and dining room form one space.
     day_area: Range  # The largest the day zone may be; a deeper outline is cut short.
     corner_room_chance: float  # The chance that a room takes in a neighbor to become an L (see corner_rooms.py).
+    hallway_end_room_chance: float  # The chance a room takes in a hallway end on the outline (see hallway_ends.py).
     room_areas: dict[str, Range]  # Areas for main_bedroom, bedroom and bathroom.
     min_room_width: float
     min_small_room_width: float  # For bathrooms and kitchens.

@@ -13,7 +13,7 @@ same seed and settings always give the same apartment.
 
 import random
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from scene_toolkit.generation.apartment_settings import ApartmentSettings, draw
 from scene_toolkit.generation.connections import PlannedDoor, plan_doors
@@ -87,9 +87,7 @@ def settle_doors(
     # Turn the plan, then shift it so its lowest corner sits at the origin.
     turned_blocks = [turn.rect(block) for block in plan.blocks]
     shift = (-min(block.x0 for block in turned_blocks), -min(block.y0 for block in turned_blocks))
-    rooms = [
-        PlacedRoom(room.name, room.kind, tuple(turn.rect(part, shift) for part in room.parts)) for room in plan.rooms
-    ]
+    rooms = [replace(room, parts=tuple(turn.rect(part, shift) for part in room.parts)) for room in plan.rooms]
     outline = outline_sides([turn.rect(block, shift) for block in plan.blocks])
     centers = {room.name: room.main.center for room in rooms}
 

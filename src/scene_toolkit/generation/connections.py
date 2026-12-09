@@ -3,18 +3,21 @@
 Every room must be reachable from the front door, and the private rooms (bedrooms, bathrooms, storage)
 must not be walked through to reach another room, so each of them gets exactly one door:
 to the hallway when it borders it, else to a day room. The day rooms get a door wherever they border each other,
-and the hallway gets one to the day room it shares the longest wall with.
+and the hallway gets one to the day room it shares the longest wall with, and to every day room that juts in
+from the hallway side (see corner_rooms.py and hallway_ends.py).
 The front door leads into the hallway, or else the living room, through a side facing neighbors when there is one.
 By chance, a back door leads from the living room or kitchen to a side facing outside.
 Which way each door opens is chosen later (see apartment_generator.py), from the choices listed here.
 All lengths are in meters.
 """
 
+import math
 import random
 from dataclasses import dataclass
 
 from scene_toolkit.generation.apartment_settings import ApartmentSettings, draw
 from scene_toolkit.generation.floor_plan import FloorPlan
+from scene_toolkit.generation.hallway_ends import open_ends
 from scene_toolkit.generation.plan_geometry import (
     Point,
     Stretch,
@@ -23,7 +26,7 @@ from scene_toolkit.generation.plan_geometry import (
     overlap,
     rooms_shared_stretch,
 )
-from scene_toolkit.generation.room_program import PlacedRoom
+from scene_toolkit.generation.room_program import PlacedRoom, shortest_door_wall
 from scene_toolkit.scene.doors import CASING_WIDTH
 
 DAY_KINDS = ("living", "kitchen", "dining")
@@ -52,8 +55,10 @@ def plan_doors(rng: random.Random, plan: FloorPlan, settings: ApartmentSettings)
         return None
 
     doors = []
+    toward = toward_hallway_ends(plan, pairs)
     for first, second in pairs:
-        doorway = place_doorway(rng, rooms_shared_stretch(rooms[first].parts, rooms[second].parts), plan, settings)
+        shared = rooms_shared_stretch(rooms[first].parts, rooms[second].parts)
+        doorway = place_doorway(rng, shared, plan, settings, toward.get((first, second)))
         if doorway is None:
             return None
         choices = door_choices(rng, rooms, first, second)
@@ -95,6 +100,9 @@ def inner_door_pairs(rooms: list[PlacedRoom], shortest: float) -> list[tuple[str
         widest = max(bordering, key=lambda room: rooms_shared_stretch(hallway.parts, room.parts).length)
         pairs.append((widest.name, hallway.name))
 
+        # A day room that juts in from the hallway side opens onto it as well.
+        pairs += [(room.name, hallway.name) for room in bordering if room.opens_to_hallway and room is not widest]
+
     # Each private room opens onto the hallway, or onto the day room it shares the longest wall with.
     for room in rooms:
         if room.private:
@@ -106,12 +114,6 @@ def inner_door_pairs(rooms: list[PlacedRoom], shortest: float) -> list[tuple[str
             pairs.append((public[0].name, room.name))
 
     return pairs
-
-
-def shortest_door_wall(settings: ApartmentSettings) -> float:
-    """Return the shortest stretch of inner wall the narrowest door fits in, clear of the walls at both ends."""
-
-    return settings.door_width[0] + 2 * (settings.inner_thickness / 2 + CASING_WIDTH + settings.door_corner_gap)
 
 
 def all_reachable(rooms: dict[str, PlacedRoom], pairs: list[tuple[str, str]]) -> bool:
@@ -143,10 +145,38 @@ def door_choices(rng: random.Random, rooms: dict[str, PlacedRoom], first: str, s
     return [(hinge, into_second) for hinge in hinges] + [(hinge, not into_second) for hinge in hinges]
 
 
+def toward_hallway_ends(plan: FloorPlan, pairs: list[tuple[str, str]]) -> dict[tuple[str, str], Point]:
+    """For each end of the hallway on the outline, find the door onto the hallway nearest it, and give the end's
+    middle, for that door to go toward it, so the hallway doesn't run on past its last door."""
+
+    rooms = {room.name: room for room in plan.rooms}
+    toward = {}
+    for end in open_ends(plan.rooms, plan.outline):
+        middle = ((end.start[0] + end.end[0]) / 2, (end.start[1] + end.end[1]) / 2)
+        nearest, best = None, math.inf
+        for pair in pairs:
+            # Each end gets its own door: one door can't go toward both ends.
+            if "hallway" not in (rooms[pair[0]].kind, rooms[pair[1]].kind) or pair in toward:
+                continue
+            wall = rooms_shared_stretch(rooms[pair[0]].parts, rooms[pair[1]].parts)
+            distance = min(math.dist(wall.start, middle), math.dist(wall.end, middle)) if wall else math.inf
+            if distance < best:
+                nearest, best = pair, distance
+        if nearest:
+            toward[nearest] = middle
+
+    return toward
+
+
 def place_doorway(
-    rng: random.Random, wall: Stretch | None, plan: FloorPlan, settings: ApartmentSettings
+    rng: random.Random,
+    wall: Stretch | None,
+    plan: FloorPlan,
+    settings: ApartmentSettings,
+    toward: Point | None = None,
 ) -> Stretch | None:
-    """Pick a doorway along a shared stretch of wall, clear of the walls at its ends, or return None if none fits."""
+    """Pick a doorway along a shared stretch of wall, clear of the walls at its ends, or return None if none fits.
+    Given a point to go toward, the doorway goes to the end of the stretch nearest it."""
 
     if wall is None:
         return None
@@ -157,7 +187,11 @@ def place_doorway(
     if room < settings.door_width[0]:
         return None
     width = min(draw(rng, settings.door_width, 0.01), round(room - 0.005, 2))
-    start = round(rng.uniform(margins[0], wall.length - margins[1] - width), 2)
+    low, high = margins[0], wall.length - margins[1] - width
+    if toward is None:
+        start = round(rng.uniform(low, high), 2)
+    else:
+        start = round(low if math.dist(wall.start, toward) <= math.dist(wall.end, toward) else high, 2)
 
     return Stretch(wall.point_at(start), wall.point_at(start + width), wall.facing)
 

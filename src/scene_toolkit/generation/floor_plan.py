@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from scene_toolkit.generation.apartment_settings import ApartmentSettings, draw, draw_choice
 from scene_toolkit.generation.corner_rooms import merge_corner_rooms
 from scene_toolkit.generation.day_zone import day_zone_options
+from scene_toolkit.generation.hallway_ends import give_hallway_ends
 from scene_toolkit.generation.night_zone import place_night_zone
 from scene_toolkit.generation.plan_geometry import (
     DIRECTIONS,
@@ -26,7 +27,7 @@ from scene_toolkit.generation.plan_geometry import (
     outline_sides,
     outside_stretches,
 )
-from scene_toolkit.generation.room_program import PlacedRoom, RoomProgram, min_width
+from scene_toolkit.generation.room_program import PlacedRoom, RoomProgram, min_width, shortest_door_wall
 
 WINDOW_MARGIN = 0.3  # Meters a window keeps from a room's corners.
 
@@ -75,9 +76,20 @@ def plan_floor(rng: random.Random, program: RoomProgram, settings: ApartmentSett
     blocks = [day_zone, Rect(0.0, day_zone.y1, night_width, depth)]
     outline = outline_sides(blocks)
 
-    # Keep the first arrangement of the day zone that makes every room work, with some rooms merged into L-shapes.
+    # Keep the first arrangement of the day zone that makes every room work, with some rooms merged into L-shapes
+    # and some hallway ends given to the rooms beside them.
     for day_rooms in day_zone_options(rng, program.day, day_zone):
-        rooms = merge_corner_rooms(rng, day_rooms + night_rooms, settings.corner_room_chance)
+        rooms = merge_corner_rooms(
+            rng, day_rooms + night_rooms, settings.corner_room_chance, shortest_door_wall(settings)
+        )
+        rooms = give_hallway_ends(
+            rng,
+            rooms,
+            outline,
+            settings.hallway_end_room_chance,
+            shortest_door_wall(settings),
+            lambda room: room_works(room, outline, window_sides, settings),
+        )
         if all(room_works(room, outline, window_sides, settings) for room in rooms):
             return FloorPlan(blocks, outline, window_sides, rooms)
 

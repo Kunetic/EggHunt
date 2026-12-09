@@ -9,9 +9,9 @@ import pytest
 from egghunt.robot.door_access import robot_door_check
 from scene_toolkit.generation.apartment_generator import GeneratedApartment, generate_apartment
 from scene_toolkit.generation.apartment_settings import load_settings
-from scene_toolkit.generation.corner_rooms import forms_l
-from scene_toolkit.generation.plan_geometry import Rect, outline_sides
-from scene_toolkit.generation.room_program import PlacedRoom, min_width
+from scene_toolkit.generation.corner_rooms import forms_l, wrapped_room
+from scene_toolkit.generation.plan_geometry import Rect, outline_sides, rooms_shared_stretch
+from scene_toolkit.generation.room_program import PlacedRoom, min_width, shortest_door_wall
 from scene_toolkit.layout.layout_file import Layout, Node, Opening, Wall, check_layout, layout_to_dict
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_library import PrefabLibrary
@@ -149,6 +149,75 @@ def test_some_rooms_are_shaped_like_an_l(apartments):
 
     assert corner_rooms
     assert all(len(room.parts) == 2 and forms_l(*room.parts) for room in corner_rooms)
+
+
+def test_an_l_wraps_around_a_room_that_opens_onto_the_hallway(apartments):
+    for apartment in apartments:
+        hallway = next((room for room in apartment.rooms if room.kind == "hallway"), None)
+        links = {frozenset(link) for link in door_links(apartment)}
+        for room in apartment.rooms:
+            others = [other for other in apartment.rooms if other is not room]
+            wrapped = wrapped_room(room, others) if len(room.parts) > 1 else None
+            if hallway is None or wrapped is None or wrapped is hallway or room is hallway:
+                continue
+            shared = rooms_shared_stretch(hallway.parts, wrapped.parts)
+            assert shared and shared.length >= shortest_door_wall(SETTINGS) - 1e-6, f"seed {apartment.seed}"
+            assert frozenset((wrapped.name, hallway.name)) in links, f"seed {apartment.seed}: {wrapped.name}"
+
+
+def test_no_stretch_of_hallway_runs_on_past_its_last_door(apartments):
+    for apartment in apartments:
+        hallway = next((room for room in apartment.rooms if room.kind == "hallway"), None)
+        if hallway is None or len(hallway.parts) > 1:
+            continue
+        rect = hallway.parts[0]
+        axis = 0 if rect.width >= rect.depth else 1
+        low, high = (rect.x0, rect.x1) if axis == 0 else (rect.y0, rect.y1)
+        door_ends = [
+            point[axis]
+            for opening in apartment.layout.openings
+            if opening.type == "door"
+            for point in opening_ends(apartment.layout, opening)
+            if near_room(hallway, *point)
+        ]
+        assert door_ends, f"seed {apartment.seed}"
+        assert min(door_ends) - low < 0.6 and high - max(door_ends) < 0.6, f"seed {apartment.seed}"
+
+
+def opening_ends(layout: Layout, opening: Opening) -> list[tuple[float, float]]:
+    """Return the two ends of a door or window, on its wall's center line."""
+
+    wall = next(wall for wall in layout.walls if wall.id == opening.wall)
+    start, end = layout.wall_ends(wall)
+    length = layout.wall_length(wall)
+
+    return [
+        (start.x + (end.x - start.x) * distance / length, start.y + (end.y - start.y) * distance / length)
+        for distance in (opening.offset, opening.offset + opening.width)
+    ]
+
+
+def test_rooms_that_jut_in_from_the_hallway_are_rectangles_with_a_door_onto_it(apartments):
+    end_rooms = 0
+    for apartment in apartments:
+        hallway = next((room for room in apartment.rooms if room.kind == "hallway"), None)
+        links = {frozenset(link) for link in door_links(apartment)}
+        for room in apartment.rooms:
+            if room.opens_to_hallway:
+                assert len(room.parts) == 1, f"seed {apartment.seed}: {room.name}"
+                assert frozenset((room.name, hallway.name)) in links, f"seed {apartment.seed}: {room.name}"
+                end_rooms += reaches_across(room.parts[0], hallway)
+
+    assert end_rooms, "no room took in a hallway's end"
+
+
+def reaches_across(part: Rect, hallway: PlacedRoom) -> bool:
+    """Tell whether a room's rectangle spans the hallway's whole width at one of its ends."""
+
+    hall = hallway.parts[0]
+    if hall.width >= hall.depth:
+        return part.y0 <= hall.y0 + 1e-6 and part.y1 >= hall.y1 - 1e-6
+    return part.x0 <= hall.x0 + 1e-6 and part.x1 >= hall.x1 - 1e-6
 
 
 def test_walls_on_the_outline_are_thick_and_no_wall_runs_inside_a_room(apartments):

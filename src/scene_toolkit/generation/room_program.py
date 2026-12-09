@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from scene_toolkit.generation.apartment_settings import ApartmentSettings, draw, draw_count
 from scene_toolkit.generation.plan_geometry import Rect
+from scene_toolkit.scene.doors import CASING_WIDTH
 
 DAYLIGHT_KINDS = {"living", "kitchen", "dining", "bedroom"}  # Rooms that need a window.
 PRIVATE_KINDS = {"bedroom", "bathroom", "storage"}  # Rooms nobody walks through.
@@ -59,6 +60,7 @@ class PlacedRoom:
     name: str
     kind: str
     parts: tuple[Rect, ...]
+    opens_to_hallway: bool = False  # A day room that juts in from the hallway side gets a door onto it too.
 
     @property
     def main(self) -> Rect:
@@ -107,3 +109,9 @@ def min_width(kind: str, settings: ApartmentSettings) -> float:
     """Return the narrowest a room of a kind may be."""
 
     return settings.min_small_room_width if kind in SMALL_KINDS else settings.min_room_width
+
+
+def shortest_door_wall(settings: ApartmentSettings) -> float:
+    """Return the shortest stretch of inner wall the narrowest door fits in, clear of the walls at both ends."""
+
+    return settings.door_width[0] + 2 * (settings.inner_thickness / 2 + CASING_WIDTH + settings.door_corner_gap)
