@@ -6,7 +6,8 @@ For every doorway the path crosses, in order:
   or nearly shut: the robot has to open it first, so the route ends at a spot in front of it (see lever_stance),
   driving straight toward the door for the last stretch;
 - the door is open enough to pass: the robot drives straight through the doorway, so its body pushes the leaf
-  further open instead of catching on it. Pushing, it drives on a door's width past the doorway, and plans on around
+  further open instead of catching on it. From the pull side, where the leaf stands, it drives through the gap the
+  leaf leaves, between its free edge and the doorway's far side, and comes up to it clear of the leaf. Pushing, it drives on a door's width past the doorway, and plans on around
   the leaf it pushed open (see block_pushed_leaf). Standing in the doorway already, like right after pushing the
   door open with its hand, the robot drives straight on from where it stands, the same way;
 - the robot comes from the side the door opens toward (the pull side), and the door is latched or nearly shut: the
@@ -14,8 +15,8 @@ For every doorway the path crosses, in order:
   hinge on the robot's left as it faces the door, it parks facing the door (see pull_stance); with the hinge on its
   right, it parks sideways to the door, facing away from the hinge, its arm pointing at the door (see
   side_pull_stance), since the arm reaches out to the right only;
-- the robot comes from the pull side otherwise, and the door isn't wide open: the robot can't take hold of a door
-  left ajar, so the doorway counts as blocked and the path is planned around it.
+- the robot comes from the pull side otherwise, and the leaf leaves too narrow a gap: the robot can't take hold of a
+  door left ajar, so the doorway counts as blocked and the path is planned around it.
 """
 
 import math
@@ -27,6 +28,7 @@ from egghunt.robot.stretch_geometry import (
     AHEAD_SIDE_REACH,
     ARM_FORWARD_OFFSET,
     ARM_SIDE_REACH,
+    BASE_HALF_WIDTH,
     FORWARD_LEFT_SIDE_REACH,
     STOWED_RADIUS,
     TURNED_SIDE_REACH,
@@ -35,15 +37,18 @@ from egghunt.world.floor_map import FloorMap
 from egghunt.world.world_state import DoorState
 
 NEARLY_SHUT = math.radians(15)  # A pushed door less open than this is opened with the hand first.
-WIDE_OPEN = math.radians(60)  # A door at least this open can be passed from the side it opens toward.
+# Meters of room the robot keeps on each side, driving through the gap an open leaf leaves, coming from the side the
+# door opens toward.
+PASS_SIDE_ROOM = 0.05
 PASSAGE_BEFORE = 0.6  # Meters before the doorway where the straight drive through it starts.
 PASSAGE_AFTER = 0.7  # Meters past the doorway where it ends, coming from the pull side.
 # Meters the robot's center stays from a leaf it pushed open: its turning radius with the gripper folded in, and
 # some room. Pushing, the straight drive also ends this far past the leaf's width beyond the doorway.
 LEAF_CLEARANCE = 0.32
-# The robot, driving through the doorway's middle, leaves the leaf it pushes at least this far open: its side passes
-# about 17 cm from the middle, and the leaf's free edge slides along it.
-PUSHED_LEAF_ANGLES = [math.radians(degrees) for degrees in (70, 75, 80, 85, 90)]
+# The robot, driving through the doorway, leaves the leaf it pushes at least this far open: its side passes about
+# 17 cm from the middle, and the leaf's free edge slides along it. Driving straight on from where it pushed the door,
+# off the middle toward the free edge, it leaves the leaf as little as about 60° open.
+PUSHED_LEAF_ANGLES = [math.radians(degrees) for degrees in (60, 65, 70, 75, 80, 85, 90)]
 # Meters in front of the doorway the robot parks to open a door: far enough to turn there without its back corners
 # sweeping into the leaf. It rolls the rest of the way once its hand is out.
 LEVER_STANCE_BACK = 0.4
@@ -103,7 +108,7 @@ def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, 
 
         door, pushing = crossing
         shut = door.latched or door.angle < NEARLY_SHUT
-        if not pushing and door.angle < WIDE_OPEN and not shut:
+        if not pushing and not shut and pull_side_gap(door) < 2 * (BASE_HALF_WIDTH + PASS_SIDE_ROOM):
             blocked_map = block_doorway(blocked_map, door)
             continue
 
@@ -119,7 +124,8 @@ def plan_route(floor_map: FloorMap, doors: tuple[DoorState, ...], start: Point, 
 
         # Drive straight through the doorway, then plan on from the other side, around a leaf pushed open.
         before, after = passage(door, pushing)
-        to_before = plan_path(blocked_map, start, before)
+        # From the pull side, the leaf stands out on the robot's side: come up to the gap without cutting across it.
+        to_before = plan_path(blocked_map if pushing else block_open_leaf(blocked_map, door), start, before)
         beyond = block_pushed_leaf(blocked_map, door) if pushing else blocked_map
         onward = plan_route(beyond, doors, after, goal)
         if to_before is None or onward is None:
@@ -278,10 +284,30 @@ def parking_for_pull(door: DoorState) -> tuple[Point, Point]:
     return side_pull_stance(door), side_pull_facing(door)
 
 
+def free_edge_across(door: DoorState) -> float:
+    """How far across the doorway, from the hinge, the open leaf's free edge reaches."""
+
+    return math.dist(door.hinge, door.free_edge) * math.cos(door.angle)
+
+
+def pull_side_gap(door: DoorState) -> float:
+    """The width of the gap an open leaf leaves, between its free edge and the doorway's far side, from the side the
+    door opens toward."""
+
+    return math.dist(door.hinge, door.free_edge) - free_edge_across(door)
+
+
 def passage(door: DoorState, pushing: bool) -> tuple[Point, Point]:
-    """Return the spots before and past the doorway's middle, straight across it, for driving through."""
+    """Return the spots before and past the doorway, straight across it, for driving through: across its middle when
+    pushing, and across the middle of the gap the leaf leaves from the pull side, where the leaf stands."""
 
     x, y = door.middle
+    if not pushing:
+        width = math.dist(door.hinge, door.free_edge)
+        # The gap's middle lies this far from the doorway's middle, away from the hinge.
+        shift = free_edge_across(door) / 2
+        x += (door.free_edge[0] - door.hinge[0]) / width * shift
+        y += (door.free_edge[1] - door.hinge[1]) / width * shift
     sign = 1 if pushing else -1  # Pushing, the robot drives the way the door opens.
     nx, ny = door.opens_to[0] * sign, door.opens_to[1] * sign
     # Pushing, the leaf ends up on the far side: the robot drives on past it before it turns.
@@ -294,14 +320,28 @@ def block_pushed_leaf(floor_map: FloorMap, door: DoorState) -> FloorMap:
     """Return a copy of the map with the room a pushed-open leaf takes blocked, LEAF_CLEARANCE around it, wherever
     between PUSHED_LEAF_ANGLES the robot leaves it."""
 
+    return block_leaf(floor_map, door, PUSHED_LEAF_ANGLES, LEAF_CLEARANCE)
+
+
+def block_open_leaf(floor_map: FloorMap, door: DoorState) -> FloorMap:
+    """Return a copy of the map with the leaf blocked where it stands now, as far around it as the robot's side stays
+    from it passing through the gap it leaves."""
+
+    return block_leaf(floor_map, door, [door.angle], BASE_HALF_WIDTH + PASS_SIDE_ROOM)
+
+
+def block_leaf(floor_map: FloorMap, door: DoorState, angles: list[float], clearance: float) -> FloorMap:
+    """Return a copy of the map with the room the door's leaf takes at each of some angles blocked, some clearance
+    around it."""
+
     blocked = floor_map.blocked.copy()
     rows, columns = blocked.shape
-    reach = math.ceil(LEAF_CLEARANCE / floor_map.cell_size)
+    reach = math.ceil(clearance / floor_map.cell_size)
     width = math.dist(door.hinge, door.free_edge)
     along_x, along_y = (door.free_edge[0] - door.hinge[0]) / width, (door.free_edge[1] - door.hinge[1]) / width
     steps = max(1, int(width / (floor_map.cell_size / 2)))
 
-    for angle in PUSHED_LEAF_ANGLES:
+    for angle in angles:
         leaf_x = along_x * math.cos(angle) + door.opens_to[0] * math.sin(angle)
         leaf_y = along_y * math.cos(angle) + door.opens_to[1] * math.sin(angle)
         for step in range(steps + 1):
@@ -309,7 +349,7 @@ def block_pushed_leaf(floor_map: FloorMap, door: DoorState) -> FloorMap:
             row, column = floor_map.cell_at(x, y)
             for near_row in range(max(row - reach, 0), min(row + reach + 1, rows)):
                 for near_column in range(max(column - reach, 0), min(column + reach + 1, columns)):
-                    if math.dist((x, y), floor_map.center_of(near_row, near_column)) <= LEAF_CLEARANCE:
+                    if math.dist((x, y), floor_map.center_of(near_row, near_column)) <= clearance:
                         blocked[near_row, near_column] = True
 
     return replace(floor_map, blocked=blocked)

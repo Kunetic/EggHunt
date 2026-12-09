@@ -17,6 +17,7 @@ LIFT_MIN_FOR_STOWING = 0.3  # Below this the folded gripper rests on the base.
 # and the robot jolts as the two are pushed apart.
 START_LIFT = 0.3
 STOWED_RADIUS = 0.26  # Meters from the base's center to its farthest part, with the gripper folded in.
+BASE_HALF_WIDTH = 0.18  # Meters from the base's center to its side, the robot's basket included.
 
 GRIPPER_OPEN = 0.04
 # Closing target for a gentle grip on an egg: about 1 cm past touching it. Squeezing harder

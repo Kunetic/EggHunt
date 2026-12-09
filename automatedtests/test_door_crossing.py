@@ -17,6 +17,9 @@ from egghunt.robot.control_loop import MAP_MARGIN
 from egghunt.robot.door_crossing import (
     LEAF_CLEARANCE,
     LEVER_STANCE_BACK,
+    PASS_SIDE_ROOM,
+    PASSAGE_AFTER,
+    PASSAGE_BEFORE,
     PULL_GRIP_EXTENSION,
     PULL_GRIP_OUT,
     hinge_on_left,
@@ -33,6 +36,7 @@ from egghunt.robot.stretch_geometry import (
     AHEAD_SIDE_REACH,
     ARM_FORWARD_OFFSET,
     ARM_SIDE_REACH,
+    BASE_HALF_WIDTH,
     FORWARD_LEFT_SIDE_REACH,
     STOWED_RADIUS,
     TURNED_SIDE_REACH,
@@ -266,3 +270,38 @@ def test_leaf_points_and_coordinates_match(door_world: tuple[FloorMap, DoorState
     # Open 40 degrees toward +y, the leaf's free edge has swung up from the hinge.
     _, edge_y = ajar.leaf_point(0.0, 0.0)
     assert edge_y - door.hinge[1] == pytest.approx(width * math.sin(math.radians(40)))
+
+
+def test_door_left_partly_open_is_passed_through_the_gap_beside_its_leaf(
+    door_world: tuple[FloorMap, DoorState],
+) -> None:
+    floor_map, door = door_world
+    # Left 63° open, as the robot can leave it after pushing through off the doorway's middle: seen from the upper
+    # room, the leaf's free edge stands well into the doorway.
+    angle = math.radians(63)
+    left_open = replace(door, latched=False, angle=angle)
+    width = math.dist(door.hinge, door.free_edge)
+    along = ((door.free_edge[0] - door.hinge[0]) / width, (door.free_edge[1] - door.hinge[1]) / width)
+    push_x, push_y = door.opens_to
+    leaf_end = (
+        door.hinge[0] + width * (along[0] * math.cos(angle) + push_x * math.sin(angle)),
+        door.hinge[1] + width * (along[1] * math.cos(angle) + push_y * math.sin(angle)),
+    )
+
+    route = plan_route(floor_map, (left_open,), UPPER_ROOM, LOWER_ROOM)
+
+    assert route.door_to_open is None
+    assert route.waypoints[-1] == LOWER_ROOM
+    # Straight across the middle of the gap between the leaf's free edge and the doorway's far side.
+    shift = width * math.cos(angle) / 2
+    gap_x, gap_y = door.middle[0] + along[0] * shift, door.middle[1] + along[1] * shift
+    before = (gap_x + push_x * PASSAGE_BEFORE, gap_y + push_y * PASSAGE_BEFORE)
+    after = (gap_x - push_x * PASSAGE_AFTER, gap_y - push_y * PASSAGE_AFTER)
+    at_before = next(index for index, point in enumerate(route.waypoints) if point == pytest.approx(before))
+    assert route.waypoints[at_before + 1] == pytest.approx(after)
+    # On the way up to the gap, the robot's side stays clear of the leaf, to within a cell of the map.
+    for start, end in pairwise([UPPER_ROOM, *route.waypoints[: at_before + 1]]):
+        for step in range(21):
+            point = (start[0] + (end[0] - start[0]) * step / 20, start[1] + (end[1] - start[1]) * step / 20)
+            clear = distance_to_segment(point, door.hinge, leaf_end)
+            assert clear > BASE_HALF_WIDTH + PASS_SIDE_ROOM - floor_map.cell_size
