@@ -8,6 +8,9 @@ from egghunt.robot.states.targets import PointFn
 from egghunt.world.world_state import WorldState
 
 NEAR_STANCE = 0.3  # Meters from the drawer's stance that count as standing at the drawer already.
+# Meters a drawer may be out and still count as shut: bumped, like by the robot fetching an egg from the furniture's
+# top, a shut drawer may be out a little, and the robot would work on it from wherever it stands.
+NEARLY_SHUT = 0.01
 
 
 class WhereIsEgg:
@@ -39,4 +42,4 @@ class WhereIsEgg:
         x, y, _ = self.drawer_stance(memory, world)
         near = math.hypot(x - world.robot.x, y - world.robot.y) < NEAR_STANCE
 
-        return "beside_open_drawer" if near and drawer.opening > 0 else "in_drawer"
+        return "beside_open_drawer" if near and drawer.opening > NEARLY_SHUT else "in_drawer"
