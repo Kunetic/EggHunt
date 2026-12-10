@@ -61,3 +61,26 @@ def test_the_kitchen_counter_worktop_is_a_slot():
 
     assert {"top", "drawer_1", "drawer_12"} <= set(info.slots)
     assert info.slots["top"].center[2] - info.slots["top"].half_size[2] == pytest.approx(0.9)
+
+
+@pytest.mark.parametrize(
+    "name, part, keeps_color",
+    [
+        ("table", "top", None),
+        ("chair", "seat", None),
+        ("couch", "cushion", None),
+        ("bookcase", "back", None),
+        ("bed", "headboard", "mattress"),
+        ("wardrobe", "door_0", "handle_0"),
+        ("cabinet", "drawer_1_front", "drawer_1_handle"),
+        ("kitchen_counter", "drawer_1_front", "worktop"),
+    ],
+)
+def test_a_material_covers_the_main_parts_and_spares_the_rest(name, part, keeps_color):
+    model = CATALOG.load(name, {"material": "walnut"}).compile()
+
+    assert model.material(model.geom(part).matid[0]).name == "walnut"
+    if keeps_color:
+        assert model.geom(keeps_color).matid[0] == -1
+    # Without a material, nothing uses one.
+    assert set(CATALOG.load(name).compile().geom_matid) == {-1}

@@ -10,7 +10,7 @@ a robot finds it. The slot inside it is "slot_drawer_<n>".
 import mujoco
 
 from scene_toolkit.prefabs.slots import add_slot
-from scene_toolkit.scene.shapes import add_box
+from scene_toolkit.scene.shapes import Surface, add_box
 from scene_toolkit.scene.wall_geometry import Box
 
 PANEL = 0.018  # Meters; thickness of the frame's boards and the drawer fronts.
@@ -40,11 +40,12 @@ def add_drawer(
     drawer_height: float,
     middle_z: float,
     middle_x: float = 0.0,
+    front: Surface = FRONT_COLOR,
 ) -> None:
     """Add one drawer, closed, with its front flush with the cabinet's front.
 
     Width is the cabinet's (or the unit's) outer width, whose side panels the drawer fits between.
-    The drawer's own origin is the middle of its front face.
+    The drawer's own origin is the middle of its front face. Front is the front panel's color or material.
     """
 
     name = f"drawer_{number}"
@@ -60,7 +61,7 @@ def add_drawer(
 
     # The front panel fills the opening, less a small gap all round, and carries the handle.
     front_half = (width / 2 - PANEL - GAP, PANEL / 2, drawer_height / 2 - GAP)
-    add_box(body, f"{name}_front", Box((0, PANEL / 2, 0), front_half, 0.0), FRONT_COLOR)
+    add_box(body, f"{name}_front", Box((0, PANEL / 2, 0), front_half, 0.0), front)
     add_handle(body, name)
 
     add_drawer_box(body, name, width, depth, drawer_height)

@@ -195,7 +195,7 @@ def test_described_objects_have_an_outline_and_a_tie(document, catalog) -> None:
     xs = sorted(x for x, _ in described["table1"]["outline"])
     assert (xs[0], xs[-1]) == (pytest.approx(1.4), pytest.approx(2.6))
     assert described["egg1"]["tie"] == (2.0, 3.5)
-    assert described["table1"]["params"] == {"size": [1.2, 0.8, 0.75]}
+    assert described["table1"]["params"] == {"size": [1.2, 0.8, 0.75], "material": None}
 
 
 def test_an_object_can_be_hung_from_the_ceiling_where_it_stands(document, catalog) -> None:

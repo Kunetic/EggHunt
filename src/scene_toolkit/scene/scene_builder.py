@@ -33,7 +33,7 @@ from scene_toolkit.scene.materials import MaterialLibrary, share_materials
 from scene_toolkit.scene.room_finishes import add_room_floors, add_wall_finishes
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
-from scene_toolkit.scene.visual_settings import SceneVisuals
+from scene_toolkit.scene.visual_settings import SceneVisuals, pick_material
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 from scene_toolkit.scene.windows import add_windows
 
@@ -78,7 +78,7 @@ def build_scene(
     if catalog.materials:
         add_room_floors(scene, layout, visuals, catalog.materials)
         add_wall_finishes(scene, layout, visuals, catalog.materials, WALL_GROUP)
-    objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog)
+    objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog, visuals)
     if catalog.materials:
         share_materials(scene, catalog.materials)
 
@@ -225,16 +225,35 @@ def add_corner_posts(scene: mujoco.MjSpec, layout: Layout) -> None:
 
 
 def add_objects(
-    scene: mujoco.MjSpec, layout: Layout, objects: list[PlacedObject], catalog: PrefabCatalog
+    scene: mujoco.MjSpec,
+    layout: Layout,
+    objects: list[PlacedObject],
+    catalog: PrefabCatalog,
+    visuals: SceneVisuals | None = None,
 ) -> dict[str, PlacedPrefab]:
-    """Place every object as its prefab, where its anchor puts it, and return them by id."""
+    """Place every object as its prefab, where its anchor puts it, and return them by id.
+
+    With materials in the catalog, an object whose prefab the visuals list materials for gets one of them.
+    """
 
     poses = resolve_poses(layout, objects, catalog)
 
     placed = {}
     for item in objects:
         pose = poses[item.id]
-        prefab = catalog.load(item.prefab, item.params)
+        params = with_material(item, visuals) if visuals and catalog.materials else item.params
+        prefab = catalog.load(item.prefab, params)
         placed[item.id] = place_prefab(scene, prefab, item.id, (pose.x, pose.y, pose.z), pose.yaw)
 
     return placed
+
+
+def with_material(item: PlacedObject, visuals: SceneVisuals) -> dict:
+    """Return an object's settings, with a material picked for its prefab, unless it names its own or the visuals
+    list none for its prefab."""
+
+    if item.params.get("material") is not None:
+        return item.params
+    material = pick_material(visuals.materials.furniture.get(item.prefab, []), visuals.seed, f"{item.id}/material")
+
+    return item.params if material is None else {**item.params, "material": material}

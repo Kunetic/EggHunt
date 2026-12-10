@@ -13,7 +13,12 @@ from scene_toolkit.scene.scene_builder import WALL_GROUP, build_scene
 from scene_toolkit.scene.visual_settings import MaterialChoices, SceneVisuals
 
 TEST_ROOM = Path(__file__).parent / "data" / "test_room" / "environment.json"
-CHOICES = MaterialChoices(ground=["grass"], floor={"default": ["oak_planks"]}, wall={"bedroom": ["paint_sage"]})
+CHOICES = MaterialChoices(
+    ground=["grass"],
+    floor={"default": ["oak_planks"]},
+    wall={"bedroom": ["paint_sage"]},
+    furniture={"table": ["walnut"]},
+)
 
 
 @pytest.fixture(scope="module")
@@ -68,6 +73,19 @@ def test_each_material_is_in_the_scene_once(model: mujoco.MjModel) -> None:
     names = [model.material(index).name for index in range(model.nmat)]
 
     assert len(names) == len(set(names))
+
+
+def test_furniture_gets_a_material_for_its_prefab(model: mujoco.MjModel) -> None:
+    assert model.material(model.geom("table1/top").matid[0]).name == "walnut"
+
+
+def test_an_object_that_names_its_material_keeps_it() -> None:
+    layout = load_layout(TEST_ROOM)
+    objects = [replace(item, params={**item.params, "material": "white_paint"}) for item in layout.objects]
+    visuals = SceneVisuals(materials=CHOICES, seed=3)
+    model = build_scene(replace(layout, objects=objects), egghunt_catalog(), visuals=visuals).spec.compile()
+
+    assert model.material(model.geom("table1/top").matid[0]).name == "white_paint"
 
 
 def test_rooms_are_saved_with_the_layout(tmp_path: Path) -> None:

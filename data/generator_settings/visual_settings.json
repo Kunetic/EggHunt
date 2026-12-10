@@ -31,6 +31,16 @@
       "kitchen": ["paint_white", "paint_warm", "paint_sage"],
       "bathroom": ["paint_white", "paint_blue"],
       "hallway": ["paint_white", "paint_warm", "paint_sand"]
+    },
+    "furniture": {
+      "table": ["oak", "walnut", "white_paint", "black_paint"],
+      "chair": ["oak", "walnut", "white_paint", "black_paint"],
+      "couch": ["fabric_blue", "fabric_gray", "fabric_green", "fabric_beige", "fabric_rust"],
+      "bed": ["oak", "walnut", "white_paint", "gray_paint"],
+      "cabinet": ["oak", "walnut", "white_paint"],
+      "wardrobe": ["oak", "walnut", "white_paint", "gray_paint"],
+      "bookcase": ["oak", "walnut", "white_paint"],
+      "kitchen_counter": ["white_paint", "gray_paint", "oak", "walnut"]
     }
   }
 }

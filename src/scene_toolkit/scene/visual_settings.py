@@ -7,9 +7,11 @@ choice of colors. The sun's direction is an azimuth (degrees around the vertical
 (degrees above the horizon); its softness is how big it looks, which softens its shadows.
 Intensities are physical units for MuJoCo's Filament renderer: lux for the sun and the fill, candela for the sky.
 
-The materials section lists the materials (see materials.py) to pick from: for the ground outside, and for room
-floors and walls by room kind, with "default" for kinds it doesn't name. Each room and object picks its own,
-from the scene's seed and its id, so adding or removing one doesn't change what the others got.
+The materials section lists the materials (see materials.py) to pick from: for the ground outside, for room
+floors and walls by room kind, with "default" for kinds it doesn't name, and for furniture by prefab, for prefabs
+with a material setting. Each room and object picks its own, unless an object's settings name its material;
+each pick comes from the scene's seed and the room's or object's id, so adding or removing one doesn't change
+what the others got.
 The same seed always draws the same visuals.
 """
 
@@ -25,11 +27,13 @@ SEED_OFFSET = 2_000_003  # Visuals draw from their own random generator, made fr
 
 @dataclass(frozen=True)
 class MaterialChoices:
-    """The materials a scene's surfaces may get: the ground's, and room floors' and walls' by room kind."""
+    """The materials a scene's surfaces may get: the ground's, room floors' and walls' by room kind, and furniture's
+    by prefab."""
 
     ground: list[str] = field(default_factory=list)
     floor: dict[str, list[str]] = field(default_factory=dict)
     wall: dict[str, list[str]] = field(default_factory=dict)
+    furniture: dict[str, list[str]] = field(default_factory=dict)
 
     def pick(self, choices: dict[str, list[str]], kind: str, seed: int, key: str) -> str | None:
         """Pick a material for a room kind, from its own choices or the defaults, or None when there are none."""
@@ -39,7 +43,8 @@ class MaterialChoices:
 
 @dataclass(frozen=True)
 class SceneVisuals:
-    """The sunlight, fill light and sky of one scene. The defaults are a clear midday."""
+    """The sunlight, fill light and sky of one scene, the materials it may use and the seed that picks them.
+    The defaults are a clear midday, with no materials."""
 
     sun_azimuth: float = 135.0
     sun_elevation: float = 45.0
@@ -86,7 +91,9 @@ def draw_visuals(settings: dict, seed: int) -> SceneVisuals:
 def read_material_choices(data: dict) -> MaterialChoices:
     """Read the materials section of a visual settings file."""
 
-    return MaterialChoices(data.get("ground", []), data.get("floor", {}), data.get("wall", {}))
+    return MaterialChoices(
+        data.get("ground", []), data.get("floor", {}), data.get("wall", {}), data.get("furniture", {})
+    )
 
 
 def pick_material(choices: list[str], seed: int, key: str) -> str | None:

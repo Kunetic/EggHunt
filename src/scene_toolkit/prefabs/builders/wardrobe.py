@@ -7,7 +7,7 @@ The doors are drawn as two panels with a seam between them and a handle each. It
 import mujoco
 
 from scene_toolkit.prefabs.slots import add_slot
-from scene_toolkit.scene.shapes import add_box
+from scene_toolkit.scene.shapes import add_box, surface
 from scene_toolkit.scene.wall_geometry import Box
 
 DOOR_THICKNESS = 0.02
@@ -19,11 +19,14 @@ DOOR_COLOR = [0.86, 0.82, 0.75, 1.0]
 HANDLE_COLOR = [0.6, 0.6, 0.62, 1.0]
 
 
-def build_wardrobe(size: list[float]) -> mujoco.MjSpec:
-    """Build a wardrobe of a given width, depth and height, in meters."""
+def build_wardrobe(size: list[float], material: str | None = None) -> mujoco.MjSpec:
+    """Build a wardrobe of a given width, depth and height, in meters. A material, when given, covers its body
+    and doors."""
 
     width, depth, height = size
     spec = mujoco.MjSpec()
+    body_surface = surface(spec, material, BODY_COLOR)
+    door_surface = surface(spec, material, DOOR_COLOR)
     body = spec.worldbody.add_body(name="wardrobe")
     half_width, half_depth = width / 2, depth / 2
 
@@ -33,7 +36,7 @@ def build_wardrobe(size: list[float]) -> mujoco.MjSpec:
         body,
         "body",
         Box((0, DOOR_THICKNESS / 2, height / 2), (half_width, body_half_depth, height / 2), 0.0),
-        BODY_COLOR,
+        body_surface,
     )
 
     # Two doors on its front, each with a handle near the seam.
@@ -41,7 +44,7 @@ def build_wardrobe(size: list[float]) -> mujoco.MjSpec:
     door_y = -half_depth + DOOR_THICKNESS / 2
     for index, sign in enumerate([-1, 1]):
         door_x = sign * (SEAM / 2 + door_half[0])
-        add_box(body, f"door_{index}", Box((door_x, door_y, height / 2), door_half, 0.0), DOOR_COLOR)
+        add_box(body, f"door_{index}", Box((door_x, door_y, height / 2), door_half, 0.0), door_surface)
         handle_x = sign * (SEAM / 2 + 0.05)
         handle = Box((handle_x, -half_depth - HANDLE_HALF_SIZE[1], height / 2), HANDLE_HALF_SIZE, 0.0)
         add_box(body, f"handle_{index}", handle, HANDLE_COLOR)

@@ -8,7 +8,7 @@ The boards (bottom, shelves) split the inside into compartments, numbered from t
 import mujoco
 
 from scene_toolkit.prefabs.slots import add_slot
-from scene_toolkit.scene.shapes import add_box
+from scene_toolkit.scene.shapes import add_box, surface
 from scene_toolkit.scene.wall_geometry import Box
 
 BOARD = 0.02  # Meters; thickness of every board.
@@ -16,12 +16,13 @@ SLOT_HEIGHT = 0.3  # Meters of room above the top that things put on it may use.
 WOOD_COLOR = [0.62, 0.48, 0.33, 1.0]
 
 
-def build_bookcase(size: list[float], shelves: int) -> mujoco.MjSpec:
+def build_bookcase(size: list[float], shelves: int, material: str | None = None) -> mujoco.MjSpec:
     """Build a bookcase of a given width, depth and height in meters, with a number of shelves between its bottom
-    and its top."""
+    and its top. A material, when given, covers all of it."""
 
     width, depth, height = size
     spec = mujoco.MjSpec()
+    wood = surface(spec, material, WOOD_COLOR)
     body = spec.worldbody.add_body(name="bookcase")
     half_width, half_depth, half_board = width / 2, depth / 2, BOARD / 2
     inner_half_width = half_width - BOARD
@@ -29,11 +30,11 @@ def build_bookcase(size: list[float], shelves: int) -> mujoco.MjSpec:
     # Two sides, a back, a top and a bottom.
     for index, sign in enumerate([-1, 1]):
         side = Box((sign * (half_width - half_board), 0, height / 2), (half_board, half_depth, height / 2), 0.0)
-        add_box(body, f"side_{index}", side, WOOD_COLOR)
+        add_box(body, f"side_{index}", side, wood)
     back = Box((0, half_depth - half_board, height / 2), (inner_half_width, half_board, height / 2), 0.0)
-    add_box(body, "back", back, WOOD_COLOR)
-    add_box(body, "top", Box((0, 0, height - half_board), (inner_half_width, half_depth, half_board), 0.0), WOOD_COLOR)
-    add_box(body, "bottom", Box((0, 0, half_board), (inner_half_width, half_depth, half_board), 0.0), WOOD_COLOR)
+    add_box(body, "back", back, wood)
+    add_box(body, "top", Box((0, 0, height - half_board), (inner_half_width, half_depth, half_board), 0.0), wood)
+    add_box(body, "bottom", Box((0, 0, half_board), (inner_half_width, half_depth, half_board), 0.0), wood)
 
     # The shelves split the inside evenly; each compartment above a board is a slot.
     inner_depth_half = half_depth - half_board
@@ -42,7 +43,7 @@ def build_bookcase(size: list[float], shelves: int) -> mujoco.MjSpec:
         floor = BOARD + (number - 1) * (compartment + BOARD)
         if number > 1:
             board = Box((0, -half_board, floor - half_board), (inner_half_width, inner_depth_half, half_board), 0.0)
-            add_box(body, f"shelf_{number - 1}", board, WOOD_COLOR)
+            add_box(body, f"shelf_{number - 1}", board, wood)
         slot_half = (inner_half_width, inner_depth_half, compartment / 2)
         add_slot(body, f"shelf_{number}", (0, -half_board, floor + compartment / 2), slot_half)
 
