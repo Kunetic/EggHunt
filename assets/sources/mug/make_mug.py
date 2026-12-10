@@ -4,8 +4,8 @@ Run from the project folder:
     blender --background --python assets/sources/mug/make_mug.py
 
 It writes:
-- data/prefabs/mug/meshes/mug.obj: the mug's shape, with texture coordinates, for MuJoCo.
-- data/prefabs/mug/textures/mug.png: the mug's colors.
+- assets/prefabs/mug/meshes/mug.obj: the mug's shape, with texture coordinates, for MuJoCo.
+- assets/prefabs/mug/textures/mug.png: the mug's colors.
 - assets/sources/mug/mug.blend: the Blender file, to open and change by hand later.
 
 Sizes are in meters, with z up, like in MuJoCo. The mug stands on its base at the origin,
@@ -19,7 +19,7 @@ import bmesh
 import bpy
 
 PROJECT = Path(__file__).resolve().parents[3]
-PREFAB_FOLDER = PROJECT / "data" / "prefabs" / "mug"
+PREFAB_FOLDER = PROJECT / "assets" / "prefabs" / "mug"
 BLEND_FILE = Path(__file__).resolve().parent / "mug.blend"
 
 RADIUS = 0.04  # Outside radius of the cup.

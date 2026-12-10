@@ -5,4 +5,4 @@ from pathlib import Path
 PROJECT_FOLDER = Path(__file__).resolve().parents[2]
 DATA_FOLDER = PROJECT_FOLDER / "data"
 ENVIRONMENT_FOLDER = DATA_FOLDER / "environments"
-PREFAB_FOLDER = DATA_FOLDER / "prefabs"
+PREFAB_FOLDER = PROJECT_FOLDER / "assets" / "prefabs"

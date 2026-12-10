@@ -1,6 +1,6 @@
 """Opens one prefab in MuJoCo Studio, standing on a floor, and rebuilds it whenever one of its files is saved.
 
-Usage: uv run python scripts/view_prefab.py data/prefabs/cabinet
+Usage: uv run python scripts/view_prefab.py assets/prefabs/cabinet
 Then open http://localhost:8080 in a browser.
 
 Give a prefab's folder, or its .xml or .json file. For a procedural prefab, saving its
