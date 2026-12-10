@@ -72,15 +72,7 @@ def add_doors(scene: mujoco.MjSpec, layout: Layout) -> None:
 def add_door(scene: mujoco.MjSpec, layout: Layout, wall: Wall, opening: Opening) -> None:
     """Add one door: its frame, and its leaf with the latch holding it shut when it starts latched."""
 
-    start, end = layout.wall_ends(wall)
-    length = layout.wall_length(wall)
-    direction = ((end.x - start.x) / length, (end.y - start.y) / length)
-    middle = opening.offset + opening.width / 2
-    position = [start.x + direction[0] * middle, start.y + direction[1] * middle, 0.0]
-    body = scene.worldbody.add_body(
-        name=opening.id, pos=position, quat=yaw_to_quat(math.atan2(direction[1], direction[0]))
-    )
-
+    body = add_opening_body(scene, layout, wall, opening)
     add_frame(body, opening.width, opening.height, wall.thickness)
     if opening.leaf != "none":
         angle = START_ANGLES[opening.initial_state]
@@ -96,30 +88,56 @@ def add_door(scene: mujoco.MjSpec, layout: Layout, wall: Wall, opening: Opening)
         latch.active = opening.initial_state == "closed"
 
 
-def add_frame(body: mujoco.MjsBody, width: float, height: float, thickness: float) -> None:
-    """Add the lining inside the opening and the casing around it on both faces of the wall."""
+def add_opening_body(scene: mujoco.MjSpec, layout: Layout, wall: Wall, opening: Opening) -> mujoco.MjsBody:
+    """Add a body named after an opening, in its middle on the wall's center line at its sill, turned along the wall."""
+
+    start, end = layout.wall_ends(wall)
+    length = layout.wall_length(wall)
+    direction = ((end.x - start.x) / length, (end.y - start.y) / length)
+    middle = opening.offset + opening.width / 2
+    position = [start.x + direction[0] * middle, start.y + direction[1] * middle, opening.sill]
+
+    return scene.worldbody.add_body(
+        name=opening.id, pos=position, quat=yaw_to_quat(math.atan2(direction[1], direction[0]))
+    )
+
+
+def add_frame(
+    body: mujoco.MjsBody, width: float, height: float, thickness: float, closed_bottom: bool = False, group: int = 0
+) -> None:
+    """Add the lining inside the opening and the casing around it on both faces of the wall.
+
+    A door's frame is open at the bottom; a window's is closed, with a lining and casing under it too.
+    """
 
     half_width, half_thickness = width / 2, thickness / 2
     name = body.name
 
     for index, sign in enumerate([-1, 1]):
         side = Box((sign * (half_width - LINING / 2), 0, height / 2), (LINING / 2, half_thickness, height / 2), 0.0)
-        add_box(body, f"{name}/lining_{index}", side, FRAME_COLOR)
+        add_box(body, f"{name}/lining_{index}", side, FRAME_COLOR, group)
     head = Box((0, 0, height - LINING / 2), (half_width, half_thickness, LINING / 2), 0.0)
-    add_box(body, f"{name}/lining_head", head, FRAME_COLOR)
+    add_box(body, f"{name}/lining_head", head, FRAME_COLOR, group)
+    if closed_bottom:
+        bottom = Box((0, 0, LINING / 2), (half_width, half_thickness, LINING / 2), 0.0)
+        add_box(body, f"{name}/lining_bottom", bottom, FRAME_COLOR, group)
 
     # The casing's inner edge lines up with the lining's face, so it covers the joint between lining and wall.
     inner = half_width - LINING
     casing_top = height - LINING + CASING_WIDTH
+    casing_bottom = LINING - CASING_WIDTH if closed_bottom else 0.0
+    side_half = (CASING_WIDTH / 2, CASING_THICKNESS / 2, (casing_top - casing_bottom) / 2)
+    bar_half = (inner + CASING_WIDTH, CASING_THICKNESS / 2, CASING_WIDTH / 2)
     for face_index, face in enumerate([-1, 1]):
         y = face * (half_thickness + CASING_THICKNESS / 2)
         for index, sign in enumerate([-1, 1]):
-            side_half = (CASING_WIDTH / 2, CASING_THICKNESS / 2, casing_top / 2)
-            side = Box((sign * (inner + CASING_WIDTH / 2), y, casing_top / 2), side_half, 0.0)
-            add_box(body, f"{name}/casing_{face_index}_{index}", side, FRAME_COLOR)
-        head_half = (inner + CASING_WIDTH, CASING_THICKNESS / 2, CASING_WIDTH / 2)
-        head = Box((0, y, casing_top - CASING_WIDTH / 2), head_half, 0.0)
-        add_box(body, f"{name}/casing_{face_index}_head", head, FRAME_COLOR)
+            side = Box((sign * (inner + CASING_WIDTH / 2), y, (casing_top + casing_bottom) / 2), side_half, 0.0)
+            add_box(body, f"{name}/casing_{face_index}_{index}", side, FRAME_COLOR, group)
+        head = Box((0, y, casing_top - CASING_WIDTH / 2), bar_half, 0.0)
+        add_box(body, f"{name}/casing_{face_index}_head", head, FRAME_COLOR, group)
+        if closed_bottom:
+            bottom = Box((0, y, casing_bottom + CASING_WIDTH / 2), bar_half, 0.0)
+            add_box(body, f"{name}/casing_{face_index}_bottom", bottom, FRAME_COLOR, group)
 
 
 def add_leaf(

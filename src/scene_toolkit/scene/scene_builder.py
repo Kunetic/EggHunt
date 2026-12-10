@@ -4,12 +4,15 @@ It takes a layout (walls, doors, windows, objects) and returns a MuJoCo model
 specification (MjSpec), plus where each object ended up.
 A task can hand in its own objects too, so they're placed together with the layout's;
 it can then add things that aren't prefabs, like a robot.
-Walls with doors and windows are cut into boxes by wall_geometry; doors get frames and leaves from doors.py.
+Walls with doors and windows are cut into boxes by wall_geometry; doors get frames and leaves from doors.py,
+windows frames from windows.py.
 Each object is a prefab from a prefab catalog, placed where its anchor puts it (see poses.py).
 
 Walls and corner posts are in geom group 1, so viewers can hide them
 (in MuJoCo's viewer, press 1) to look into the rooms.
 The ceiling is in geom group 3, which viewers hide until it's turned on (press 3), for views from inside the rooms.
+A second, fully see-through ceiling is always there, so the sun never shines into the rooms from above:
+Filament still draws its shadow, while viewers skip it when picking things. The classic renderer skips it entirely.
 The sky, sunlight and shadows come from the scene's visuals (see sky.py and visual_settings.py).
 """
 
@@ -28,6 +31,7 @@ from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
 from scene_toolkit.scene.visual_settings import SceneVisuals
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
+from scene_toolkit.scene.windows import add_windows
 
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
 WALL_GROUP = 1
@@ -64,6 +68,7 @@ def build_scene(
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
     add_doors(scene, layout)
+    add_windows(scene, layout, WALL_GROUP)
     objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog)
 
     return BuiltScene(scene, objects)
@@ -116,23 +121,25 @@ def add_daylight(scene: mujoco.MjSpec, layout: Layout, visuals: SceneVisuals) ->
 
 
 def add_ceiling(scene: mujoco.MjSpec, layout: Layout) -> None:
-    """Add a ceiling on top of the tallest wall, over the area the walls cover, in the hidden ceiling group.
+    """Add a ceiling on top of the tallest wall, over the area the walls cover: one in the hidden ceiling group,
+    and one that can't be seen but keeps the sun out.
 
-    It's only there to be seen and to keep the sun out, so nothing collides with it.
+    They're only there to be seen and to cast shadows, so nothing collides with them.
     """
 
     center_x, center_y, half_x, half_y = layout_area(layout)
     height = max((wall.height for wall in layout.walls), default=0.0)
-    scene.worldbody.add_geom(
-        name="ceiling",
-        type=mujoco.mjtGeom.mjGEOM_BOX,
-        pos=[center_x, center_y, height + CEILING_THICKNESS / 2],
-        size=[half_x, half_y, CEILING_THICKNESS / 2],
-        rgba=WALL_COLOR,
-        group=CEILING_GROUP,
-        contype=0,
-        conaffinity=0,
-    )
+    for name, color, group in [("ceiling", WALL_COLOR, CEILING_GROUP), ("ceiling_shade", [0, 0, 0, 0], 0)]:
+        scene.worldbody.add_geom(
+            name=name,
+            type=mujoco.mjtGeom.mjGEOM_BOX,
+            pos=[center_x, center_y, height + CEILING_THICKNESS / 2],
+            size=[half_x, half_y, CEILING_THICKNESS / 2],
+            rgba=color,
+            group=group,
+            contype=0,
+            conaffinity=0,
+        )
 
 
 def add_walls(scene: mujoco.MjSpec, layout: Layout) -> None:

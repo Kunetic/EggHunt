@@ -49,3 +49,20 @@ def test_daylight_has_a_sky_a_sun_and_a_fill_light(model: mujoco.MjModel) -> Non
     assert not model.light("fill").castshadow
     # The fill light shines exactly against the sun.
     np.testing.assert_allclose(model.light("fill").dir, -model.light("sun").dir)
+
+
+def test_windows_get_a_closed_frame_in_the_wall_group(model: mujoco.MjModel) -> None:
+    window = model.body("window1").id
+    parts = {model.geom(index).name for index in range(model.ngeom) if model.geom_bodyid[index] == window}
+
+    assert {"window1/lining_bottom", "window1/casing_0_bottom", "window1/casing_1_head"} <= parts
+    assert all(model.geom(name).group == WALL_GROUP for name in parts)
+
+
+def test_a_see_through_ceiling_always_keeps_the_sun_out(model: mujoco.MjModel) -> None:
+    shade = model.geom("ceiling_shade")
+
+    assert shade.group == 0
+    assert shade.rgba[3] == 0
+    assert shade.contype == 0
+    assert shade.conaffinity == 0
