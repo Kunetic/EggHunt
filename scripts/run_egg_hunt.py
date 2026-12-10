@@ -1,25 +1,28 @@
-"""Shows the Stretch fetching the eggs of a task and collecting them in its basket, in MuJoCo's viewer.
+"""Shows the Stretch fetching the eggs of a task and collecting them in its basket, in MuJoCo Studio.
 
 Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json [--seed N]
 
 Volumes in the environment and the task are filled from the files' seeds; --seed uses another seed
 instead, for a new scene from the same files.
 
-The camera follows the robot's lift; drag with the mouse to look around it, scroll to zoom,
-and drag with the right mouse button to shift the view (it keeps following from there).
-Press 1 to hide or show the walls. Close the window or press Ctrl+C to stop.
-The simulation keeps running after the hunt until then.
+Studio draws the scene with Filament, for soft shadows and the scene's lights and materials. It shows it
+in a browser by default, at the address it prints, because its own window crashes in MuJoCo 4.1.0
+("Target not found"). Use --gfx opengl_software for a window drawn without the graphics card.
+The camera follows the robot's lift; drag with the mouse to look around it and scroll to zoom.
+Studio's camera list (in the toolbar) has a free camera too, which flies with WASD/QE and mouse look;
+Ctrl + double-click the robot to follow it again.
+Studio's geom group toggles hide the walls (group 1) and show the ceiling (group 3).
+Close the browser tab's viewer or press Ctrl+C to stop. The simulation keeps running after the hunt until then.
 """
 
 import argparse
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 import mujoco
-import mujoco.viewer
-import numpy as np
+from mujoco.studio import app as studio_app
+from mujoco.studio import launch_passive, messages, plugin, ux, viewer_handle, viewer_protocol
 
 from egghunt.prefabs.robot_basket import is_inside_robot_basket
 from egghunt.robot.control_loop import CONTROL_RATE, run_controller
@@ -32,7 +35,6 @@ from scene_toolkit.scene.door_latches import find_door_latches, update_latches
 from scene_toolkit.spawning.filling import describe_left_out
 
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.
-VIEWER_CLOSE_SECONDS = 5.0  # Longest wait for the viewer's window to shut down.
 
 # The follow camera: what it looks at, how far back, how far down it looks, and from which side,
 # in meters and degrees.
@@ -43,11 +45,12 @@ CAMERA_AZIMUTH = 135.0
 
 
 def main() -> None:
-    """Build the task's scene, then run the hunt in the viewer at real-time speed."""
+    """Build the task's scene, then run the hunt in Studio at real-time speed."""
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", type=Path, help="Path to a task file, in an environment's tasks/ folder.")
     parser.add_argument("--seed", type=int, help="Seed for filling volumes, instead of the files' seeds.")
+    parser.add_argument("--gfx", default="web", choices=viewer_protocol.GFX_MODES, help="Studio graphics mode.")
     args = parser.parse_args()
 
     task_scene = load_task_scene(args.task, args.seed)
@@ -58,73 +61,62 @@ def main() -> None:
     hunt = make_egg_hunt(task_scene.eggs)
     tracked = task_scene.tracked()
 
-    threads_before = set(threading.enumerate())
-    viewer = mujoco.viewer.launch_passive(model, data)
-    try:
-        set_up_camera(viewer)
-        redraw_and_wait = real_time(viewer, data)
-        run_controller(model, data, hunt, tracked, MAX_SECONDS, redraw_and_wait)
-        report(hunt, data, task_scene)
-        keep_running(model, data, viewer, redraw_and_wait)
-    except KeyboardInterrupt:
-        print("Stopped.")
-    finally:
-        close_viewer(viewer, set(threading.enumerate()) - threads_before)
+    # The browser viewer only accepts connections from this computer.
+    config = viewer_protocol.ViewerConfig(title=f"EggHunt: {args.task.name}", gfx=args.gfx, private=True)
+    app = studio_app.App(studio_app.Config(show_toolbar=True))
+    with launch_passive.launch(config, plugins=[app, FollowLift(app)]) as viewer:
+        try:
+            redraw_and_wait = real_time(viewer, model, data)
+            run_controller(model, data, hunt, tracked, MAX_SECONDS, redraw_and_wait)
+            report(hunt, data, task_scene)
+            keep_running(model, data, viewer, redraw_and_wait)
+        except KeyboardInterrupt:
+            print("Stopped.")
 
 
-def set_up_camera(viewer: mujoco.viewer.Handle) -> None:
-    """Point the viewer's camera at the robot from the starting distance and angle.
+class FollowLift(plugin.ViewerPlugin):
+    """Once the scene has arrived, switch Studio's camera to follow the lift, from the starting distance and angle.
 
-    It is a free camera that real_time keeps aiming at the lift. MuJoCo's own tracking
-    camera can only look at a robot's center of mass, which sits low in the base.
+    MuJoCo's tracking camera aims at the center of mass of a body and everything hanging from it: for the lift,
+    that's the lift, the arm and the gripper. Studio's mouse controls keep working on it.
     """
 
-    with viewer.lock():
-        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        viewer.cam.distance = CAMERA_DISTANCE
-        viewer.cam.elevation = CAMERA_ELEVATION
-        viewer.cam.azimuth = CAMERA_AZIMUTH
+    def __init__(self, app: studio_app.App) -> None:
+        self.app = app
+        self.aimed = False
+
+    @messages.handler
+    def aim(self, _: messages.UpdateEvent) -> None:
+        model = getattr(self.viewer, "model", None)
+        if self.aimed or model is None:
+            return
+
+        camera = self.viewer.camera
+        camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        camera.trackbodyid = model.body(CAMERA_TARGET).id
+        camera.fixedcamid = -1
+        camera.distance = CAMERA_DISTANCE
+        camera.elevation = CAMERA_ELEVATION
+        camera.azimuth = CAMERA_AZIMUTH
+        self.app.ux_state.camera_index = ux.TRACKING_CAMERA_IDX
+        self.aimed = True
 
 
-def real_time(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[], None]:
-    """Return a function that redraws the viewer and waits, so the simulation runs at real-time speed.
+def real_time(viewer: viewer_handle.ViewerHandle, model: mujoco.MjModel, data: mujoco.MjData) -> Callable[[], None]:
+    """Return a function that sends the state to Studio and waits, so the simulation runs at real-time speed.
 
-    It also keeps the camera aimed at the robot's lift, and stops the program when the
-    viewer window has been closed.
+    It stops the program when the viewer has been closed.
     """
 
     start = time.perf_counter() - data.time
-    follow = follow_lift(viewer, data)
 
     def redraw_and_wait() -> None:
         if not viewer.is_running():
             raise KeyboardInterrupt
-        follow()
-        viewer.sync()
+        viewer.sync(model, data)
         time.sleep(max(0.0, data.time - (time.perf_counter() - start)))
 
     return redraw_and_wait
-
-
-def follow_lift(viewer: mujoco.viewer.Handle, data: mujoco.MjData) -> Callable[[], None]:
-    """Return a function that aims the camera at the lift, plus however far the user has shifted the view.
-
-    Dragging with the right mouse button moves the camera's aim point. Each call adds that
-    move to the offset, so the shift stays instead of snapping back to the lift.
-    """
-
-    offset = np.zeros(3)
-    aimed_at = None
-
-    def aim() -> None:
-        nonlocal aimed_at
-        with viewer.lock():
-            if aimed_at is not None:
-                offset[:] += viewer.cam.lookat - aimed_at
-            aimed_at = data.body(CAMERA_TARGET).xpos + offset
-            viewer.cam.lookat[:] = aimed_at
-
-    return aim
 
 
 def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> None:
@@ -140,7 +132,10 @@ def report(hunt: StateMachine, data: mujoco.MjData, task_scene: TaskScene) -> No
 
 
 def keep_running(
-    model: mujoco.MjModel, data: mujoco.MjData, viewer: mujoco.viewer.Handle, redraw_and_wait: Callable[[], None]
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    viewer: viewer_handle.ViewerHandle,
+    redraw_and_wait: Callable[[], None],
 ) -> None:
     """Keep simulating with the last actuator targets until the viewer is closed."""
 
@@ -151,18 +146,6 @@ def keep_running(
         mujoco.mj_step(model, data, nstep=steps_per_tick)
         update_latches(data, latches)
         redraw_and_wait()
-
-
-def close_viewer(viewer: mujoco.viewer.Handle, viewer_threads: set[threading.Thread]) -> None:
-    """Close the viewer's window and wait until it is gone.
-
-    Closing only asks the viewer's own thread to stop. If Python exits while that thread
-    is still drawing, the program crashes, so wait for the thread to finish first.
-    """
-
-    viewer.close()
-    for thread in viewer_threads:
-        thread.join(VIEWER_CLOSE_SECONDS)
 
 
 if __name__ == "__main__":

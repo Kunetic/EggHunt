@@ -20,7 +20,7 @@ HUNT_SCRIPT = PROJECT_FOLDER / "scripts" / "run_egg_hunt.py"
 
 
 def hunt_command(task_path: Path) -> list[str]:
-    """Return the command line that runs an egg hunt on a task in MuJoCo's viewer.
+    """Return the command line that runs an egg hunt on a task in MuJoCo Studio.
 
     Python's output is unbuffered, so the editor sees each line the hunt prints as it happens.
     """

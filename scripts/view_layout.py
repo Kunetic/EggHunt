@@ -32,7 +32,11 @@ def main() -> None:
     config = viewer_protocol.ViewerConfig(
         title=f"EggHunt: {args.file.name}", gfx=args.gfx, private=True, hot_reload="model"
     )
-    plugins = [studio_app.App(), *studio_app.SIM_PLUGINS, egghunt_scene_plugin(args.file.resolve())]
+    plugins = [
+        studio_app.App(studio_app.Config(show_toolbar=True)),
+        *studio_app.SIM_PLUGINS,
+        egghunt_scene_plugin(args.file.resolve()),
+    ]
     launch_passive.run(config, plugins=plugins)
 
 
