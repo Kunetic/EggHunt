@@ -3,7 +3,7 @@
 The lamp's origin is the middle of its shade's bottom; hung from the ceiling, its top touches it.
 The shade is in geom group 4, with the scene's ceiling, so it hides with the ceiling in views from above.
 The light is named "room_light", so a scene can give all its room lights one color and brightness
-(see visual_settings.py); its own are only defaults. It casts no shadows, which keeps many lamps cheap.
+(see visual_settings.py); its own are only defaults. It casts shadows, so furniture darkens the floor under it.
 """
 
 import mujoco
@@ -42,7 +42,7 @@ def build_ceiling_lamp(radius: float) -> mujoco.MjSpec:
         softness=SOFTNESS,
         intensity=INTENSITY,
         diffuse=COLOR,
-        castshadow=False,
+        castshadow=True,
     )
 
     return spec
