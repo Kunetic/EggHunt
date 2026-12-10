@@ -11,7 +11,7 @@ in a browser by default, at the address it prints, because its own window crashe
 The camera follows the robot's lift; drag with the mouse to look around it and scroll to zoom.
 Studio's camera list (in the toolbar) has a free camera too, which flies with WASD/QE and mouse look;
 Ctrl + double-click the robot to follow it again.
-Studio's geom group toggles hide the walls (group 1) and show the ceiling (group 4).
+The ceiling shows from the start; Studio's geom group toggles hide it (group 4) and the walls (group 1).
 Close the browser tab's viewer or press Ctrl+C to stop. The simulation keeps running after the hunt until then.
 """
 
@@ -32,6 +32,7 @@ from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_robot_state
 from scene_toolkit.scene.door_latches import find_door_latches, update_latches
+from scene_toolkit.scene.scene_builder import CEILING_GROUP
 from scene_toolkit.spawning.filling import describe_left_out
 
 MAX_SECONDS = 600.0  # Simulated seconds before giving up.
@@ -75,7 +76,8 @@ def main() -> None:
 
 
 class FollowLift(plugin.ViewerPlugin):
-    """Once the scene has arrived, switch Studio's camera to follow the lift, from the starting distance and angle.
+    """Once the scene has arrived, switch Studio's camera to follow the lift, from the starting distance and angle,
+    and show the ceiling, which viewers hide by default.
 
     MuJoCo's tracking camera aims at the center of mass of a body and everything hanging from it: for the lift,
     that's the lift, the arm and the gripper. Studio's mouse controls keep working on it.
@@ -99,6 +101,7 @@ class FollowLift(plugin.ViewerPlugin):
         camera.elevation = CAMERA_ELEVATION
         camera.azimuth = CAMERA_AZIMUTH
         self.app.ux_state.camera_index = ux.TRACKING_CAMERA_IDX
+        self.viewer.vis_options.geomgroup[CEILING_GROUP] = 1
         self.aimed = True
 
 
