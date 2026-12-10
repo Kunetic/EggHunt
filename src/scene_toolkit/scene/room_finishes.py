@@ -6,6 +6,8 @@ Each room picks a floor material and a wall material for its kind (see visual_se
 - Each side of a wall that faces a room gets a thin layer in that room's wall material, cut around the wall's doors
   and windows like the wall itself. The layer is turned to face into the room, because a texture only covers the
   side of a box its z axis points to. The outsides of outer walls keep the walls' own color.
+  Walls end at their nodes, where a square post fills the corner (see scene_builder.py). At an outside corner the
+  layer reaches on over the post, so the layers of the two walls meet at the corner's edge.
 Floors and wall layers are only there to be seen: nothing collides with them, and they're in the floor's and the
 walls' geom groups.
 """
@@ -23,6 +25,7 @@ from scene_toolkit.scene.wall_geometry import Gap, calculate_wall_boxes
 FLOOR_LIFT = 0.001  # Meters a room's floor lies above the ground, so the two don't flicker.
 LAYER_THICKNESS = 0.002  # Meters; paint or wallpaper on a wall.
 PROBE = 0.05  # Meters past a wall's face where its middle is checked for a room.
+STRAIGHT = 0.5  # Cosine above which another wall counts as heading the same way.
 
 
 def add_room_floors(scene: mujoco.MjSpec, layout: Layout, visuals: SceneVisuals, library: MaterialLibrary) -> None:
@@ -78,15 +81,23 @@ def add_layer(scene: mujoco.MjSpec, layout: Layout, wall: Wall, side: int, mater
 
     start, end = layout.wall_ends(wall)
     length = layout.wall_length(wall)
-    shift = side * (wall.thickness + LAYER_THICKNESS) / 2
-    left = (-(end.y - start.y) / length * shift, (end.x - start.x) / length * shift)
+    along = ((end.x - start.x) / length, (end.y - start.y) / length)
+    facing = (-along[1] * side, along[0] * side)  # Away from the wall, on the layer's side.
+    shift = (wall.thickness + LAYER_THICKNESS) / 2
+    before = corner_reach(layout, wall, wall.start, (-along[0], -along[1]), facing)
+    after = corner_reach(layout, wall, wall.end, along, facing)
     gaps = [
-        Gap(opening.offset, opening.offset + opening.width, opening.sill, opening.sill + opening.height)
+        Gap(
+            before + opening.offset,
+            before + opening.offset + opening.width,
+            opening.sill,
+            opening.sill + opening.height,
+        )
         for opening in layout.openings_in(wall)
     ]
     boxes = calculate_wall_boxes(
-        (start.x + left[0], start.y + left[1]),
-        (end.x + left[0], end.y + left[1]),
+        (start.x - along[0] * before + facing[0] * shift, start.y - along[1] * before + facing[1] * shift),
+        (end.x + along[0] * after + facing[0] * shift, end.y + along[1] * after + facing[1] * shift),
         LAYER_THICKNESS,
         wall.height,
         gaps,
@@ -109,3 +120,31 @@ def add_layer(scene: mujoco.MjSpec, layout: Layout, wall: Wall, side: int, mater
             contype=0,
             conaffinity=0,
         )
+
+
+def corner_reach(
+    layout: Layout, wall: Wall, node_id: str, outward: tuple[float, float], facing: tuple[float, float]
+) -> float:
+    """Return how far a wall's layer reaches past one of its nodes: over the corner post at an outside corner,
+    else not at all.
+
+    It's an outside corner when other walls meet there, but none goes off toward the layer's side or carries
+    straight on; there the layer would run into another wall, or over another wall's layer.
+    """
+
+    others = [other for other in layout.walls if other.id != wall.id and node_id in (other.start, other.end)]
+    for other in others:
+        start, end = layout.wall_ends(other)
+        length = layout.wall_length(other)
+        direction = ((end.x - start.x) / length, (end.y - start.y) / length)
+        if other.end == node_id:
+            direction = (-direction[0], -direction[1])  # Away from the node.
+        toward_side = direction[0] * facing[0] + direction[1] * facing[1]
+        straight_on = direction[0] * outward[0] + direction[1] * outward[1]
+        if toward_side > STRAIGHT or straight_on > STRAIGHT:
+            return 0.0
+
+    if not others:
+        return 0.0
+
+    return max(other.thickness for other in [wall, *others]) / 2 + LAYER_THICKNESS

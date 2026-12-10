@@ -8,7 +8,8 @@ import mujoco
 import pytest
 
 from egghunt.task.task_scene import egghunt_catalog
-from scene_toolkit.layout.layout_file import Room, layout_to_dict, load_layout
+from scene_toolkit.layout.layout_file import Layout, Node, Room, Wall, layout_to_dict, load_layout
+from scene_toolkit.scene.room_finishes import LAYER_THICKNESS
 from scene_toolkit.scene.scene_builder import WALL_GROUP, build_scene
 from scene_toolkit.scene.visual_settings import MaterialChoices, SceneVisuals
 
@@ -98,3 +99,21 @@ def test_rooms_are_saved_with_the_layout(tmp_path: Path) -> None:
     assert load_layout(path).rooms == layout.rooms
     assert load_layout(path).rooms[0].contains(0.5, 4.0)
     assert not load_layout(path).rooms[0].contains(3.0, 4.0)
+
+
+def test_finishes_reach_over_the_post_at_an_outside_corner_only() -> None:
+    # An L-shaped room, its walls running counterclockwise round it; at (2, 2) its corner juts into the room.
+    nodes = {
+        name: Node(name, x, y)
+        for name, x, y in [("a", 0, 0), ("b", 4, 0), ("c", 4, 2), ("d", 2, 2), ("e", 2, 4), ("f", 0, 4)]
+    }
+    walls = [Wall(f"w{index}", start, end, 0.2, 2.5) for index, (start, end) in enumerate(zip("abcdef", "bcdefa"))]
+    room = Room("bedroom", "bedroom", [(0.0, 0.0, 4.0, 2.0), (0.0, 2.0, 2.0, 4.0)])
+    layout = replace(Layout(nodes, walls, [], [], [], 0), rooms=[room])
+    model = build_scene(layout, egghunt_catalog(), visuals=SceneVisuals(materials=CHOICES, seed=3)).spec.compile()
+    reach = 0.1 + LAYER_THICKNESS  # Half the post, and the other wall's layer.
+
+    # The wall from c to d runs along -x at y = 2; it reaches past d over the post, but stops at c.
+    layer = model.geom("w2_left_finish_0")
+    assert layer.pos[0] - layer.size[0] == pytest.approx(2 - reach)
+    assert layer.pos[0] + layer.size[0] == pytest.approx(4)
