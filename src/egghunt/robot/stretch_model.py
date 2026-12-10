@@ -4,7 +4,7 @@ The robot comes from MuJoCo Menagerie, Google DeepMind's collection of robot mod
 with three changes: firmer fingertips (see firm_up_fingertips), the lift starting raised (see raise_lift_at_start),
 and a basket on the back of the base to carry the eggs in (see egghunt.prefabs.robot_basket).
 Menagerie is cloned outside this project. Set MENAGERIE_PATH to point at the clone;
-without it we look in ~/Projects/mujoco_menagerie.
+without it we look in ~/Projects/MuJoCo/mujoco_menagerie.
 """
 
 import math
@@ -20,7 +20,7 @@ from scene_toolkit.scene.rotations import yaw_to_quat
 from scene_toolkit.task.task_file import RobotStart
 
 MENAGERIE_ENV_VAR = "MENAGERIE_PATH"
-DEFAULT_MENAGERIE_PATH = Path.home() / "Projects" / "mujoco_menagerie"
+DEFAULT_MENAGERIE_PATH = Path.home() / "Projects" / "MuJoCo" / "mujoco_menagerie"
 STRETCH_XML = Path("hello_robot_stretch_3") / "stretch.xml"
 ROBOT_PREFIX = "stretch/"  # Put in front of every name in the robot model, like "stretch/lift".
 FINGERTIP_JOINTS = ["rubber_left_x", "rubber_left_y", "rubber_right_x", "rubber_right_y"]
