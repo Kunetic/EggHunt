@@ -13,7 +13,9 @@ from scene_toolkit.scene.visual_settings import ROOM_LIGHT
 SHADE_HEIGHT = 0.06  # Meters.
 SHADE_GROUP = 4
 SHADE_COLOR = [1.0, 0.97, 0.9, 1.0]
-CUTOFF = 80.0  # Degrees (always, for lights) from straight down to the cone's edge; the widest MuJoCo allows.
+# Degrees (always, for lights) from straight down to the cone's edge. Filament draws a light's shadows from a map of
+# at most 2048 texels on a side, spread over the cone: a narrower cone keeps them sharp.
+CUTOFF = 45.0
 SOFTNESS = 0.7  # The outer share of the cone over which the light fades out.
 INTENSITY = 1000.0  # Candela.
 COLOR = [1.0, 0.9, 0.75]

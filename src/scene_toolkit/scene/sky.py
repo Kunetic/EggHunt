@@ -20,7 +20,7 @@ from scene_toolkit.scene.visual_settings import Color, SceneVisuals
 SKY_TEXTURE = "sky"
 SKY_TEXTURE_SIZE = 512  # Pixels.
 SUN_DISTANCE = 10.0  # Meters from the scene's middle to where the directional lights are put, toward the sun.
-SHADOW_MAP_SIZE = 4096  # Texels on a side of each shadow map.
+SHADOW_MAP_SIZE = 4096  # Texels on a side of each shadow map; Filament uses at most 2048, the classic renderer all.
 SHADOW_TYPE = "pcss"  # Filament's soft shadows, which grow softer further from what casts them.
 CLASSIC_SUN_SHARE = 0.7  # How much of its color the sun's diffuse light is, in the classic renderer.
 CLASSIC_FILL_SHARE = 0.5  # The same, for the fill light.
