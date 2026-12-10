@@ -35,3 +35,10 @@ When using pseudo code as a basis / technical design during planning:
 - preserve function, class, variable and other naming as much as possible
 - preserve comments as much as possible
 - convert the tech-design comments into comprehensible comments
+
+# Commits and branches
+- Keep commits focused and atomic.
+- Use an imperative, capitalized commit subject with no trailing period.
+- Inspect staged changes before committing.
+- Do not add AI co-author or attribution lines.
+- Prefer follow-up commits over amending commits while addressing review feedback.
