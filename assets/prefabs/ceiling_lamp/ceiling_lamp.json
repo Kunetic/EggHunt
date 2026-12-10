@@ -1,0 +1,6 @@
+{
+  "builder": "scene_toolkit.prefabs.builders.ceiling_lamp:build_ceiling_lamp",
+  "params": {
+    "radius": 0.2
+  }
+}

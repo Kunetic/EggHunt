@@ -33,7 +33,7 @@ from scene_toolkit.scene.materials import MaterialLibrary, share_materials
 from scene_toolkit.scene.room_finishes import add_room_floors, add_wall_finishes
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
-from scene_toolkit.scene.visual_settings import SceneVisuals, pick_material
+from scene_toolkit.scene.visual_settings import ROOM_LIGHT, SceneVisuals, pick_material
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 from scene_toolkit.scene.windows import add_windows
 
@@ -42,6 +42,7 @@ WALL_GROUP = 1
 WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
 CEILING_GROUP = 3
 CEILING_THICKNESS = 0.1  # Meters.
+CLASSIC_ROOM_LIGHT_SHARE = 0.3  # How much of its color a room light's diffuse light is, in the classic renderer.
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,7 @@ def build_scene(
     objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog, visuals)
     if catalog.materials:
         share_materials(scene, catalog.materials)
+    set_room_lights(scene, visuals)
 
     return BuiltScene(scene, objects)
 
@@ -246,6 +248,15 @@ def add_objects(
         placed[item.id] = place_prefab(scene, prefab, item.id, (pose.x, pose.y, pose.z), pose.yaw)
 
     return placed
+
+
+def set_room_lights(scene: mujoco.MjSpec, visuals: SceneVisuals) -> None:
+    """Give every room light the visuals' color and brightness; the classic renderer uses a share of the color alone."""
+
+    for light in scene.lights:
+        if light.name.rsplit("/", 1)[-1] == ROOM_LIGHT:
+            light.diffuse = [CLASSIC_ROOM_LIGHT_SHARE * channel for channel in visuals.room_light_color]
+            light.intensity = visuals.room_light_intensity
 
 
 def with_material(item: PlacedObject, visuals: SceneVisuals) -> dict:

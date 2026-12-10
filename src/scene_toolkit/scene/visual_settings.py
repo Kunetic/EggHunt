@@ -1,11 +1,13 @@
 """Visual settings: the ranges a scene's sunlight, fill light and sky are drawn from, the materials its surfaces
 may get, and what one scene drew.
 
-A visual settings file has a section for the sun, the fill light and the sky. In it, a single number is used as it
+A visual settings file has a section for the sun, the fill light, the sky and the room lights: every light named
+"room_light" in a prefab, like a ceiling lamp's. In each, a single number is used as it
 is, a pair of numbers is a range to draw a value from, and a list of colors (each red, green, blue from 0 to 1) is a
 choice of colors. The sun's direction is an azimuth (degrees around the vertical, from the x axis) and an elevation
 (degrees above the horizon); its softness is how big it looks, which softens its shadows.
-Intensities are physical units for MuJoCo's Filament renderer: lux for the sun and the fill, candela for the sky.
+Intensities are physical units for MuJoCo's Filament renderer: lux for the sun and the fill, candela for the sky
+and the room lights.
 
 The materials section lists the materials (see materials.py) to pick from: for the ground outside, for room
 floors and walls by room kind, with "default" for kinds it doesn't name, and for furniture by prefab, for prefabs
@@ -23,6 +25,7 @@ from pathlib import Path
 Color = tuple[float, float, float]
 
 SEED_OFFSET = 2_000_003  # Visuals draw from their own random generator, made from the scene's seed and this.
+ROOM_LIGHT = "room_light"  # The name a prefab gives a light that lights a room.
 
 
 @dataclass(frozen=True)
@@ -43,7 +46,8 @@ class MaterialChoices:
 
 @dataclass(frozen=True)
 class SceneVisuals:
-    """The sunlight, fill light and sky of one scene, the materials it may use and the seed that picks them.
+    """The sunlight, fill light, sky and room lights of one scene, the materials it may use and the seed that picks
+    them.
     The defaults are a clear midday, with no materials."""
 
     sun_azimuth: float = 135.0
@@ -56,6 +60,8 @@ class SceneVisuals:
     sky_top: Color = (0.3, 0.5, 0.85)
     sky_horizon: Color = (0.85, 0.9, 0.95)
     sky_intensity: float = 20000.0
+    room_light_color: Color = (1.0, 0.9, 0.75)
+    room_light_intensity: float = 1000.0
     materials: MaterialChoices = field(default_factory=MaterialChoices)
     seed: int = 0
 
@@ -70,7 +76,7 @@ def draw_visuals(settings: dict, seed: int) -> SceneVisuals:
     """Draw a scene's visuals from the settings' ranges and choices."""
 
     rng = random.Random(seed + SEED_OFFSET)
-    sun, fill, sky = settings["sun"], settings["fill"], settings["sky"]
+    sun, fill, sky, room = settings["sun"], settings["fill"], settings["sky"], settings["room_lights"]
 
     return SceneVisuals(
         sun_azimuth=draw_number(rng, sun["azimuth"]),
@@ -83,6 +89,8 @@ def draw_visuals(settings: dict, seed: int) -> SceneVisuals:
         sky_top=draw_color(rng, sky["top_colors"]),
         sky_horizon=draw_color(rng, sky["horizon_colors"]),
         sky_intensity=draw_number(rng, sky["intensity"]),
+        room_light_color=draw_color(rng, room["colors"]),
+        room_light_intensity=draw_number(rng, room["intensity"]),
         materials=read_material_choices(settings.get("materials", {})),
         seed=seed,
     )

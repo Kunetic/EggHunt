@@ -15,7 +15,7 @@ from scene_toolkit.generation.furnishing import furnish_apartment
 from scene_toolkit.generation.furniture_rules import load_rules
 from scene_toolkit.generation.furniture_space import footprint_rect, overlaps, room_space
 from scene_toolkit.layout.layout_file import check_layout, layout_to_dict
-from scene_toolkit.layout.placed_objects import ObjectAnchor, PlacedObject, WallAnchor
+from scene_toolkit.layout.placed_objects import CeilingAnchor, ObjectAnchor, PlacedObject, WallAnchor
 from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.scene.scene_builder import build_scene
 from scene_toolkit.spawning.filling import fill_volumes
@@ -55,9 +55,10 @@ def test_furnished_layouts_are_valid_and_every_apartment_has_its_main_pieces(fur
 def test_pieces_stay_in_their_room_off_walls_doorways_and_each_other(furnished):
     for apartment in furnished:
         layout = apartment.layout
+        floor = [item for item in layout.objects if not isinstance(item.anchor, CeilingAnchor)]  # Lamps hang above.
         poses = resolve_poses(layout, layout.objects, CATALOG)
-        rects = {item.id: piece_rect(item, poses) for item in layout.objects}
-        for item in layout.objects:
+        rects = {item.id: piece_rect(item, poses) for item in floor}
+        for item in floor:
             rect = rects[item.id]
             room = next(room for room in apartment.rooms if any(part.contains(rect.center) for part in room.parts))
             space = room_space(layout, room, tight=True)  # Must-have pieces may use the shorter door strips.
@@ -65,7 +66,7 @@ def test_pieces_stay_in_their_room_off_walls_doorways_and_each_other(furnished):
             assert not any(overlaps(rect, door) for door in space.doors), f"seed {apartment.seed}: {item.id}"
 
             # Chairs tuck under their table, and a piece in front of another may touch it; nothing else overlaps.
-            for other in layout.objects:
+            for other in floor:
                 related = anchored_together(item, other)
                 if other.id != item.id and not related:
                     assert not overlaps(rect, rects[other.id]), f"seed {apartment.seed}: {item.id} and {other.id}"

@@ -12,7 +12,8 @@ and the floor kept free in front of them:
 A piece with a smallest room area only goes in rooms at least that big.
 A piece that doesn't fit is left out. Then a check handed in by the caller (the robot's, see egghunt) names the
 pieces and volumes that keep the robot from getting where it must; those are taken out, with everything anchored
-to them, until the check passes. The same apartment and seed always give the same furniture.
+to them, until the check passes. Last, every room gets its ceiling lights, when the rules have them
+(see room_lights.py). The same apartment and seed always give the same furniture.
 """
 
 import math
@@ -32,6 +33,7 @@ from scene_toolkit.generation.furniture_space import (
     room_space,
 )
 from scene_toolkit.generation.plan_geometry import Rect
+from scene_toolkit.generation.room_lights import hang_room_lights
 from scene_toolkit.generation.room_program import PlacedRoom
 from scene_toolkit.layout.layout_file import Layout, Wall
 from scene_toolkit.layout.placed_objects import FloorAnchor, ObjectAnchor, PlacedObject, WallAnchor
@@ -59,9 +61,14 @@ def furnish_apartment(
     furnisher = Furnisher(apartment.layout, catalog, rng)
     for room in apartment.rooms:
         furnisher.furnish_room(room, pieces_for(room, apartment.rooms, rules))
-    layout = furnisher.layout
+    layout = make_way(furnisher.layout, apartment, check)
 
-    # Take out what keeps the robot from getting around, until nothing does.
+    return hang_room_lights(layout, apartment.rooms, rules.lights) if rules.lights else layout
+
+
+def make_way(layout: Layout, apartment: GeneratedApartment, check: FurnitureCheck | None) -> Layout:
+    """Take out what keeps the robot from getting around, until nothing does."""
+
     for _ in range(MOST_CHECKS if check else 0):
         dropped = check(layout, apartment.rooms)
         if not dropped:

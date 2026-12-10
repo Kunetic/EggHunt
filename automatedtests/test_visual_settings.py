@@ -13,6 +13,7 @@ SETTINGS = {
     },
     "fill": {"colors": [[0.3, 0.4, 0.5]], "intensity": 500},
     "sky": {"top_colors": [[0.2, 0.4, 0.8]], "horizon_colors": [[0.9, 0.9, 0.9]], "intensity": [100, 200]},
+    "room_lights": {"colors": [[1.0, 0.9, 0.7]], "intensity": [300, 400]},
 }
 
 

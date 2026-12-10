@@ -1,4 +1,5 @@
 {
+  "lights": {"prefab": "ceiling_lamp", "area_per_light": 12},
   "room_sets": {
     "living": ["living"],
     "kitchen": ["kitchen"],

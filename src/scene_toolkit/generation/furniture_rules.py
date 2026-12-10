@@ -4,6 +4,8 @@ The rules file has sets of pieces, and says which sets each kind of room gets. A
 kitchen or the dining room, or one open-plan room, also gets the sets of the rooms the apartment doesn't have.
 Each piece names a prefab, settings for it (a pair like [1.8, 2.4] is a range a value is drawn from), how it's
 placed (see furnishing.py), and the volumes on its slots that props fill. All lengths are in meters.
+Its lights section, when there is one, says which prefab lights every room, and how many square meters of floor
+each one lights (see room_lights.py).
 """
 
 import json
@@ -12,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from scene_toolkit.generation.apartment_settings import draw
+from scene_toolkit.generation.room_lights import LightRule
 
 PLACES = ("wall", "front_of", "center", "around")
 SIDES = ("left", "right", "opposite")  # The sides of its host a seat placed around it may take.
@@ -60,6 +63,7 @@ class FurnitureRules:
 
     room_sets: dict[str, list[str]]
     sets: dict[str, list[PieceRule]]
+    lights: LightRule | None = None
 
 
 def load_rules(path: Path) -> FurnitureRules:
@@ -68,7 +72,9 @@ def load_rules(path: Path) -> FurnitureRules:
     data = json.loads(path.read_text())
     sets = {name: [piece_rule(piece) for piece in pieces] for name, pieces in data["sets"].items()}
 
-    return FurnitureRules(room_sets=data["room_sets"], sets=sets)
+    lights = LightRule(**data["lights"]) if "lights" in data else None
+
+    return FurnitureRules(room_sets=data["room_sets"], sets=sets, lights=lights)
 
 
 def piece_rule(data: dict) -> PieceRule:
