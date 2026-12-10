@@ -9,6 +9,8 @@ The layout editor points it at the task in its preview environment. When that ta
 doesn't exist, the environment is shown on its own. The watched files are asked for again
 on every rebuild, so a task file that appears or disappears is noticed as soon as the
 environment file is written after it (the editor always writes it last).
+A visual settings file, when handed in, gives the scene its sky and sunlight, drawn from the layout's seed;
+it's watched too, so its ranges can be tuned while looking at the scene.
 """
 
 from collections.abc import Callable
@@ -21,6 +23,7 @@ from scene_toolkit.environment.environment_folder import environment_file
 from scene_toolkit.layout.layout_file import load_layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.scene.scene_builder import build_scene
+from scene_toolkit.scene.visual_settings import draw_visuals, load_visual_settings
 from scene_toolkit.spawning.filling import fill_volumes
 
 
@@ -33,11 +36,13 @@ class LayoutScenePlugin(plugin.SimPlugin):
         catalog: PrefabCatalog,
         build_task_spec: Callable[[Path], mujoco.MjSpec],
         task_extra_files: list[Path],
+        visual_settings_file: Path | None = None,
     ) -> None:
         """Show an environment (its folder or its environment.json) or a task file in its tasks/ folder.
 
         build_task_spec builds a task's scene; task_extra_files are more files a task scene
         is made from, like a robot model, so changes to them rebuild the scene too.
+        visual_settings_file gives the scene's sky and sunlight; without it, the scene gets the default daylight.
         """
 
         self.path = path.resolve()
@@ -47,6 +52,7 @@ class LayoutScenePlugin(plugin.SimPlugin):
         self.catalog = catalog
         self.build_task_spec = build_task_spec
         self.task_extra_files = task_extra_files
+        self.visual_settings_file = visual_settings_file
 
     @messages.handler
     def on_load_model(self, event: messages.LoadModelEvent) -> bool:
@@ -81,13 +87,19 @@ class LayoutScenePlugin(plugin.SimPlugin):
         if self.showing_task():
             return self.build_task_spec(self.task_path)
 
-        filled = fill_volumes(load_layout(self.environment_path), None, self.catalog)
-        return build_scene(filled.layout, self.catalog).spec
+        layout = load_layout(self.environment_path)
+        filled = fill_volumes(layout, None, self.catalog)
+        visuals = None
+        if self.visual_settings_file:
+            visuals = draw_visuals(load_visual_settings(self.visual_settings_file), layout.seed)
+
+        return build_scene(filled.layout, self.catalog, visuals=visuals).spec
 
     def source_files(self) -> list[Path]:
         """Return the files the scene is built from."""
 
+        settings = [self.visual_settings_file] if self.visual_settings_file else []
         if self.showing_task():
-            return [self.environment_path, self.task_path, *self.task_extra_files]
+            return [self.environment_path, self.task_path, *self.task_extra_files, *settings]
 
-        return [self.environment_path]
+        return [self.environment_path, *settings]

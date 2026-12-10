@@ -9,6 +9,8 @@ Each object is a prefab from a prefab catalog, placed where its anchor puts it (
 
 Walls and corner posts are in geom group 1, so viewers can hide them
 (in MuJoCo's viewer, press 1) to look into the rooms.
+The ceiling is in geom group 3, which viewers hide until it's turned on (press 3), for views from inside the rooms.
+The sky, sunlight and shadows come from the scene's visuals (see sky.py and visual_settings.py).
 """
 
 from collections import Counter
@@ -23,11 +25,15 @@ from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, place_prefab
 from scene_toolkit.scene.doors import add_doors
 from scene_toolkit.scene.shapes import add_box
+from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
+from scene_toolkit.scene.visual_settings import SceneVisuals
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
 WALL_GROUP = 1
 WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
+CEILING_GROUP = 3
+CEILING_THICKNESS = 0.1  # Meters.
 
 
 @dataclass(frozen=True)
@@ -38,13 +44,23 @@ class BuiltScene:
     objects: dict[str, PlacedPrefab]
 
 
-def build_scene(layout: Layout, catalog: PrefabCatalog, extra_objects: list[PlacedObject] | None = None) -> BuiltScene:
-    """Turn a layout into a MuJoCo scene of the apartment and its objects, plus any extra objects, like a task's."""
+def build_scene(
+    layout: Layout,
+    catalog: PrefabCatalog,
+    extra_objects: list[PlacedObject] | None = None,
+    visuals: SceneVisuals | None = None,
+) -> BuiltScene:
+    """Turn a layout into a MuJoCo scene of the apartment and its objects, plus any extra objects, like a task's.
+
+    Without visuals, the scene gets the default daylight.
+    """
 
     scene = mujoco.MjSpec()
     scene.modelname = "scene"
 
-    add_floor_and_light(scene, layout)
+    add_floor(scene, layout)
+    add_daylight(scene, layout, visuals or SceneVisuals())
+    add_ceiling(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
     add_doors(scene, layout)
@@ -53,15 +69,20 @@ def build_scene(layout: Layout, catalog: PrefabCatalog, extra_objects: list[Plac
     return BuiltScene(scene, objects)
 
 
-def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
-    """Add a checkered floor under the whole layout and a light shining down on it."""
+def layout_area(layout: Layout) -> tuple[float, float, float, float]:
+    """Return the middle and the half sizes of the area the walls cover: x, y, half x, half y."""
 
-    # Find the middle and size of the area the walls cover.
     xs = [node.x for node in layout.nodes.values()]
     ys = [node.y for node in layout.nodes.values()]
-    center_x, center_y = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    half_x = (max(xs) - min(xs)) / 2 + FLOOR_MARGIN
-    half_y = (max(ys) - min(ys)) / 2 + FLOOR_MARGIN
+
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
+
+
+def add_floor(scene: mujoco.MjSpec, layout: Layout) -> None:
+    """Add a checkered floor under the whole layout, with a margin around it."""
+
+    center_x, center_y, half_x, half_y = layout_area(layout)
+    half_x, half_y = half_x + FLOOR_MARGIN, half_y + FLOOR_MARGIN
 
     # A checker texture makes it easy to see the robot move.
     scene.add_texture(
@@ -83,8 +104,34 @@ def add_floor_and_light(scene: mujoco.MjSpec, layout: Layout) -> None:
         size=[half_x, half_y, 0.1],
         material="floor",
     )
-    scene.worldbody.add_light(
-        pos=[center_x, center_y, 4], dir=[0, 0, -1], type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL
+
+
+def add_daylight(scene: mujoco.MjSpec, layout: Layout, visuals: SceneVisuals) -> None:
+    """Add the sky, and the sun and fill light shining onto the layout's middle, with soft shadows."""
+
+    center_x, center_y, _, _ = layout_area(layout)
+    add_sky(scene, visuals)
+    add_sun_and_fill(scene, visuals, (center_x, center_y, 0.0))
+    use_soft_shadows(scene)
+
+
+def add_ceiling(scene: mujoco.MjSpec, layout: Layout) -> None:
+    """Add a ceiling on top of the tallest wall, over the area the walls cover, in the hidden ceiling group.
+
+    It's only there to be seen and to keep the sun out, so nothing collides with it.
+    """
+
+    center_x, center_y, half_x, half_y = layout_area(layout)
+    height = max((wall.height for wall in layout.walls), default=0.0)
+    scene.worldbody.add_geom(
+        name="ceiling",
+        type=mujoco.mjtGeom.mjGEOM_BOX,
+        pos=[center_x, center_y, height + CEILING_THICKNESS / 2],
+        size=[half_x, half_y, CEILING_THICKNESS / 2],
+        rgba=WALL_COLOR,
+        group=CEILING_GROUP,
+        contype=0,
+        conaffinity=0,
     )
 
 
@@ -94,7 +141,12 @@ def add_walls(scene: mujoco.MjSpec, layout: Layout) -> None:
     for wall in layout.walls:
         start, end = layout.wall_ends(wall)
         gaps = [
-            Gap(start=opening.offset, end=opening.offset + opening.width, bottom=opening.sill, top=opening.sill + opening.height)
+            Gap(
+                start=opening.offset,
+                end=opening.offset + opening.width,
+                bottom=opening.sill,
+                top=opening.sill + opening.height,
+            )
             for opening in layout.openings_in(wall)
         ]
 
