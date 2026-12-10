@@ -1,6 +1,6 @@
 """Shows the Stretch fetching the eggs of a task and collecting them in its basket, in MuJoCo Studio.
 
-Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json [--seed N]
+Usage: uv run python scripts/run_egg_hunt.py data/environments/test_room/tasks/test_task.json [--seed N] [--clean]
 
 Volumes in the environment and the task are filled from the files' seeds; --seed uses another seed
 instead, for a new scene from the same files.
@@ -12,6 +12,7 @@ The camera follows the robot's lift; drag with the mouse to look around it and s
 Studio's camera list (in the toolbar) has a free camera too, which flies with WASD/QE and mouse look;
 Ctrl + double-click the robot to follow it again.
 The ceiling shows from the start; Studio's geom group toggles hide it (group 4) and the walls (group 1).
+--clean hides Studio's panels, toolbar and gizmo, for recording a video; the camera list is then out of reach.
 Close the browser tab's viewer or press Ctrl+C to stop. The simulation keeps running after the hunt until then.
 """
 
@@ -31,6 +32,7 @@ from egghunt.robot.state_machine import StateMachine
 from egghunt.robot.stretch_model import ROBOT_PREFIX
 from egghunt.task.task_scene import TaskScene, load_task_scene
 from egghunt.world.sim_reader import read_robot_state
+from scene_toolkit.editor.recording import clean_config
 from scene_toolkit.scene.door_latches import find_door_latches, update_latches
 from scene_toolkit.scene.scene_builder import CEILING_GROUP
 from scene_toolkit.spawning.filling import describe_left_out
@@ -51,6 +53,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("task", type=Path, help="Path to a task file, in an environment's tasks/ folder.")
     parser.add_argument("--seed", type=int, help="Seed for filling volumes, instead of the files' seeds.")
+    parser.add_argument("--clean", action="store_true", help="Hide Studio's panels, for recording a video.")
     parser.add_argument("--gfx", default="web", choices=viewer_protocol.GFX_MODES, help="Studio graphics mode.")
     args = parser.parse_args()
 
@@ -64,7 +67,7 @@ def main() -> None:
 
     # The browser viewer only accepts connections from this computer.
     config = viewer_protocol.ViewerConfig(title=f"EggHunt: {args.task.name}", gfx=args.gfx, private=True)
-    app = studio_app.App(studio_app.Config(show_toolbar=True))
+    app = studio_app.App(clean_config() if args.clean else studio_app.Config(show_toolbar=True))
     with launch_passive.launch(config, plugins=[app, FollowLift(app)]) as viewer:
         try:
             redraw_and_wait = real_time(viewer, model, data)

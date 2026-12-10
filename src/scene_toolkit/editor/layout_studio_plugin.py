@@ -45,14 +45,25 @@ class LayoutScenePlugin(plugin.SimPlugin):
         visual_settings_file gives the scene's sky and sunlight; without it, the scene gets the default daylight.
         """
 
-        self.path = path.resolve()
-        self.task_path = self.path if self.path.parent.name == "tasks" else None
-        folder = self.path.parent.parent if self.task_path else (self.path if self.path.is_dir() else self.path.parent)
-        self.environment_path = environment_file(folder)
         self.catalog = catalog
         self.build_task_spec = build_task_spec
         self.task_extra_files = task_extra_files
         self.visual_settings_file = visual_settings_file
+        self.point_at(path)
+
+    def point_at(self, path: Path) -> None:
+        """Take an environment or a task as the thing to show; the scene is built when Studio asks for it."""
+
+        self.path = path.resolve()
+        self.task_path = self.path if self.path.parent.name == "tasks" else None
+        folder = self.path.parent.parent if self.task_path else (self.path if self.path.is_dir() else self.path.parent)
+        self.environment_path = environment_file(folder)
+
+    def show(self, path: Path) -> None:
+        """Show another environment or task from now on, and send its scene to Studio at once."""
+
+        self.point_at(path)
+        self.on_load_model(messages.LoadModelEvent(path=""))
 
     @messages.handler
     def on_load_model(self, event: messages.LoadModelEvent) -> bool:
