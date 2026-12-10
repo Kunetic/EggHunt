@@ -106,3 +106,10 @@ def use_soft_shadows(scene: mujoco.MjSpec) -> None:
     scene.visual.quality.shadowsize = SHADOW_MAP_SIZE
     scene.add_text(name="filament.shadows.type", data=SHADOW_TYPE)
     scene.add_numeric(name="filament.shadows.map_size", data=[SHADOW_MAP_SIZE])
+
+
+def turn_off_ambient_occlusion(scene: mujoco.MjSpec) -> None:
+    """Turn off Filament's screen-space ambient occlusion, which is on by default: it speckles flat walls with grain
+    in views from further away, while the lamps and the sun's shadows give the rooms their depth already."""
+
+    scene.add_numeric(name="filament.ao.enabled", data=[0])

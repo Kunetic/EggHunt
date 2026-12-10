@@ -33,7 +33,7 @@ from scene_toolkit.scene.doors import add_doors
 from scene_toolkit.scene.materials import MaterialLibrary, share_materials
 from scene_toolkit.scene.room_finishes import add_room_floors, add_wall_finishes
 from scene_toolkit.scene.shapes import add_box
-from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
+from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, turn_off_ambient_occlusion, use_soft_shadows
 from scene_toolkit.scene.visual_settings import ROOM_LIGHT, SceneVisuals, pick_material
 from scene_toolkit.scene.wall_geometry import Box, Gap, calculate_wall_boxes
 from scene_toolkit.scene.windows import add_windows
@@ -159,6 +159,7 @@ def add_daylight(scene: mujoco.MjSpec, layout: Layout, visuals: SceneVisuals) ->
     add_sky(scene, visuals)
     add_sun_and_fill(scene, visuals, (center_x, center_y, 0.0))
     use_soft_shadows(scene)
+    turn_off_ambient_occlusion(scene)
 
 
 def add_ceiling(scene: mujoco.MjSpec, layout: Layout) -> None:

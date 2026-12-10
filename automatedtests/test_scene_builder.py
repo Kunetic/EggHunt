@@ -51,6 +51,10 @@ def test_daylight_has_a_sky_a_sun_and_a_fill_light(model: mujoco.MjModel) -> Non
     np.testing.assert_allclose(model.light("fill").dir, -model.light("sun").dir)
 
 
+def test_filament_draws_without_ambient_occlusion(model: mujoco.MjModel) -> None:
+    assert model.numeric("filament.ao.enabled").data[0] == 0
+
+
 def test_windows_get_a_closed_frame_in_the_wall_group(model: mujoco.MjModel) -> None:
     window = model.body("window1").id
     parts = {model.geom(index).name for index in range(model.ngeom) if model.geom_bodyid[index] == window}
