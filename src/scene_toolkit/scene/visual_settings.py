@@ -1,21 +1,40 @@
-"""Visual settings: the ranges a scene's sunlight, fill light and sky are drawn from, and what one scene drew.
+"""Visual settings: the ranges a scene's sunlight, fill light and sky are drawn from, the materials its surfaces
+may get, and what one scene drew.
 
 A visual settings file has a section for the sun, the fill light and the sky. In it, a single number is used as it
 is, a pair of numbers is a range to draw a value from, and a list of colors (each red, green, blue from 0 to 1) is a
 choice of colors. The sun's direction is an azimuth (degrees around the vertical, from the x axis) and an elevation
 (degrees above the horizon); its softness is how big it looks, which softens its shadows.
 Intensities are physical units for MuJoCo's Filament renderer: lux for the sun and the fill, candela for the sky.
+
+The materials section lists the materials (see materials.py) to pick from: for the ground outside, and for room
+floors and walls by room kind, with "default" for kinds it doesn't name. Each room and object picks its own,
+from the scene's seed and its id, so adding or removing one doesn't change what the others got.
 The same seed always draws the same visuals.
 """
 
 import json
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 Color = tuple[float, float, float]
 
 SEED_OFFSET = 2_000_003  # Visuals draw from their own random generator, made from the scene's seed and this.
+
+
+@dataclass(frozen=True)
+class MaterialChoices:
+    """The materials a scene's surfaces may get: the ground's, and room floors' and walls' by room kind."""
+
+    ground: list[str] = field(default_factory=list)
+    floor: dict[str, list[str]] = field(default_factory=dict)
+    wall: dict[str, list[str]] = field(default_factory=dict)
+
+    def pick(self, choices: dict[str, list[str]], kind: str, seed: int, key: str) -> str | None:
+        """Pick a material for a room kind, from its own choices or the defaults, or None when there are none."""
+
+        return pick_material(choices.get(kind, choices.get("default", [])), seed, key)
 
 
 @dataclass(frozen=True)
@@ -32,6 +51,8 @@ class SceneVisuals:
     sky_top: Color = (0.3, 0.5, 0.85)
     sky_horizon: Color = (0.85, 0.9, 0.95)
     sky_intensity: float = 20000.0
+    materials: MaterialChoices = field(default_factory=MaterialChoices)
+    seed: int = 0
 
 
 def load_visual_settings(path: Path) -> dict:
@@ -57,7 +78,24 @@ def draw_visuals(settings: dict, seed: int) -> SceneVisuals:
         sky_top=draw_color(rng, sky["top_colors"]),
         sky_horizon=draw_color(rng, sky["horizon_colors"]),
         sky_intensity=draw_number(rng, sky["intensity"]),
+        materials=read_material_choices(settings.get("materials", {})),
+        seed=seed,
     )
+
+
+def read_material_choices(data: dict) -> MaterialChoices:
+    """Read the materials section of a visual settings file."""
+
+    return MaterialChoices(data.get("ground", []), data.get("floor", {}), data.get("wall", {}))
+
+
+def pick_material(choices: list[str], seed: int, key: str) -> str | None:
+    """Pick one of a list of materials for something, from a seed and a key naming that thing, or None from none."""
+
+    if not choices:
+        return None
+
+    return random.Random(f"{seed}/{key}").choice(choices)
 
 
 def draw_number(rng: random.Random, value: float | list[float]) -> float:

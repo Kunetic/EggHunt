@@ -14,5 +14,23 @@
     "top_colors": [[0.3, 0.5, 0.85], [0.45, 0.6, 0.8], [0.55, 0.62, 0.72]],
     "horizon_colors": [[0.85, 0.9, 0.95], [0.95, 0.9, 0.85]],
     "intensity": [18000, 24000]
+  },
+  "materials": {
+    "ground": ["grass"],
+    "floor": {
+      "default": ["oak_planks", "dark_planks"],
+      "kitchen": ["white_tiles", "gray_tiles"],
+      "bathroom": ["white_tiles", "gray_tiles"],
+      "storage": ["gray_tiles"]
+    },
+    "wall": {
+      "default": [
+        "paint_white", "paint_warm", "paint_sage", "paint_sand", "paint_blue", "paint_terracotta",
+        "wallpaper_stripes", "wallpaper_dots"
+      ],
+      "kitchen": ["paint_white", "paint_warm", "paint_sage"],
+      "bathroom": ["paint_white", "paint_blue"],
+      "hallway": ["paint_white", "paint_warm", "paint_sand"]
+    }
   }
 }

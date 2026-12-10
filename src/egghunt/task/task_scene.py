@@ -12,13 +12,14 @@ from pathlib import Path
 
 import mujoco
 
-from egghunt.project_folders import PREFAB_FOLDER, VISUAL_SETTINGS_FILE
+from egghunt.project_folders import MATERIAL_FOLDER, PREFAB_FOLDER, VISUAL_SETTINGS_FILE
 from egghunt.robot.stretch_model import attach_robot, find_stretch_xml
 from egghunt.task.egg_reach import EggTarget, find_egg_targets
 from scene_toolkit.environment.environment_folder import load_task_in_environment
 from scene_toolkit.layout.layout_file import Layout
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_library import PrefabLibrary
+from scene_toolkit.scene.materials import MaterialLibrary
 from scene_toolkit.scene.scene_builder import build_scene
 from scene_toolkit.scene.visual_settings import SceneVisuals, draw_visuals, load_visual_settings
 from scene_toolkit.spawning.filling import fill_volumes
@@ -44,9 +45,9 @@ class TaskScene:
 
 
 def egghunt_catalog() -> PrefabCatalog:
-    """Return a prefab catalog for EggHunt's own prefab folder."""
+    """Return a prefab catalog for EggHunt's own prefab and material folders."""
 
-    return PrefabCatalog(PrefabLibrary([PREFAB_FOLDER]))
+    return PrefabCatalog(PrefabLibrary([PREFAB_FOLDER]), MaterialLibrary([MATERIAL_FOLDER]))
 
 
 def egghunt_visuals(seed: int) -> SceneVisuals:

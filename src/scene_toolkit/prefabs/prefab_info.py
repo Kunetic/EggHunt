@@ -3,6 +3,7 @@
 Placing things needs this: an object is pushed against a wall by its back edge,
 a mug is put in a table's top slot, and the editor draws each object's footprint.
 The catalog works it out once per prefab and settings, by compiling the prefab on its own.
+It also holds the materials prefabs and scenes may use, when the project has any.
 """
 
 import json
@@ -15,6 +16,7 @@ from scene_toolkit.prefabs.prefab_library import PrefabLibrary
 from scene_toolkit.prefabs.prefab_loader import load_prefab
 from scene_toolkit.prefabs.procedural_prefab import load_procedural_prefab
 from scene_toolkit.prefabs.slots import Slot, find_slots
+from scene_toolkit.scene.materials import MaterialLibrary
 from scene_toolkit.scene.wall_geometry import Box
 
 # The corners of a unit box, for turning a shape's bounding box into points.
@@ -40,8 +42,9 @@ class PrefabInfo:
 class PrefabCatalog:
     """Loads prefabs by name and describes them, remembering each description."""
 
-    def __init__(self, library: PrefabLibrary) -> None:
+    def __init__(self, library: PrefabLibrary, materials: MaterialLibrary | None = None) -> None:
         self.library = library
+        self.materials = materials
         self.known: dict[str, PrefabInfo] = {}
 
     def names(self) -> list[str]:

@@ -22,7 +22,7 @@ from scene_toolkit.generation.plan_geometry import Point, Turn, outline_sides
 from scene_toolkit.generation.room_program import PlacedRoom, make_program
 from scene_toolkit.generation.wall_builder import PlacedOpening, build_layout
 from scene_toolkit.generation.windows import PlannedWindow, plan_windows
-from scene_toolkit.layout.layout_file import Layout
+from scene_toolkit.layout.layout_file import Layout, Room
 
 # Tells which doors of a layout a robot can open, given the spots in the rooms beside each door it comes from.
 DoorCheck = Callable[[Layout, dict[str, list[Point]]], set[str]]
@@ -59,6 +59,7 @@ def generate_apartment(
         built = settle_doors(plan, doors, windows, turn, settings, wall_height, seed, door_check)
         if built:
             layout, rooms = built
+            layout = replace(layout, rooms=[layout_room(room) for room in rooms])
             # The front door is planned before any back door, and an outside door has no second room.
             front_door = next(door.id for door in doors if door.rooms[1] is None)
             return GeneratedApartment(layout, rooms, seed, tries, plan.l_shape, len(plan.window_sides), front_door)
@@ -67,6 +68,12 @@ def generate_apartment(
         f"Seed {seed}: no apartment met the settings in {settings.max_tries} tries; "
         "try a larger outline, fewer rooms, or smaller minimum room sizes"
     )
+
+
+def layout_room(room: PlacedRoom) -> Room:
+    """Describe a placed room the way a layout file does."""
+
+    return Room(room.name, room.kind, [(part.x0, part.y0, part.x1, part.y1) for part in room.parts])
 
 
 def settle_doors(

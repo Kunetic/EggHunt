@@ -41,6 +41,13 @@ def test_every_layout_is_valid(apartments):
         check_layout(apartment.layout)
 
 
+def test_the_layout_lists_every_room_with_its_kind_and_parts(apartments):
+    for apartment in apartments:
+        listed = {room.id: (room.kind, room.parts) for room in apartment.layout.rooms}
+        placed = {room.name: (room.kind, [(p.x0, p.y0, p.x1, p.y1) for p in room.parts]) for room in apartment.rooms}
+        assert listed == placed
+
+
 def test_every_room_keeps_to_the_size_limits(apartments):
     for apartment in apartments:
         for room in apartment.rooms:

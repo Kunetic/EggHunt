@@ -4,6 +4,8 @@ A layout file describes one apartment seen from above.
 It lists wall corners (nodes), the walls between them, doors and windows in those walls,
 the objects in it, like furniture (see placed_objects.py), and volumes that get filled with objects
 by chance (see volumes.py), with the seed that picks them.
+A generated layout also lists its rooms: each room's kind, like "kitchen", and the rectangles its floor is made of,
+so a scene can finish each room's floor and walls to suit it. Hand-made layouts may have none.
 What happens in the apartment, like where the robot starts, is in a task file.
 Walls share nodes, so moving one corner moves every wall connected to it.
 The scene builder turns a layout into a MuJoCo scene.
@@ -82,6 +84,20 @@ class Opening:
 
 
 @dataclass(frozen=True)
+class Room:
+    """A room: its kind, like "bedroom", and the rectangles its floor is made of, each lowest x, y, highest x, y."""
+
+    id: str
+    kind: str
+    parts: list[tuple[float, float, float, float]]
+
+    def contains(self, x: float, y: float) -> bool:
+        """Tell whether a point lies on the room's floor."""
+
+        return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in self.parts)
+
+
+@dataclass(frozen=True)
 class Layout:
     """Everything in one apartment layout."""
 
@@ -91,6 +107,7 @@ class Layout:
     objects: list[PlacedObject]
     volumes: list[Volume] = field(default_factory=list)
     seed: int = 0
+    rooms: list[Room] = field(default_factory=list)
 
     def wall_ends(self, wall: Wall) -> tuple[Node, Node]:
         """Return the start and end node of a wall."""
@@ -147,6 +164,9 @@ def load_layout(path: Path) -> Layout:
         objects=[object_from_dict(item) for item in data.get("objects", [])],
         volumes=[volume_from_dict(volume) for volume in data.get("volumes", [])],
         seed=data.get("seed", 0),
+        rooms=[
+            Room(room["id"], room["kind"], [tuple(part) for part in room["parts"]]) for room in data.get("rooms", [])
+        ],
     )
 
     check_layout(layout)
@@ -165,6 +185,7 @@ def layout_to_dict(layout: Layout) -> dict:
         "objects": [object_to_dict(item) for item in layout.objects],
         "volumes": [volume_to_dict(volume) for volume in layout.volumes],
         "seed": layout.seed,
+        "rooms": [asdict(room) for room in layout.rooms],
     }
 
 

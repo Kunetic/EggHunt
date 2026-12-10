@@ -14,6 +14,8 @@ The ceiling is in geom group 3, which viewers hide until it's turned on (press 3
 A second, fully see-through ceiling is always there, so the sun never shines into the rooms from above:
 Filament still draws its shadow, while viewers skip it when picking things. The classic renderer skips it entirely.
 The sky, sunlight and shadows come from the scene's visuals (see sky.py and visual_settings.py).
+When the catalog has materials, the visuals also pick the ground's, and each room's floor and walls
+(see room_finishes.py); a layout without rooms gets a room floor all over instead of the ground.
 """
 
 from collections import Counter
@@ -27,6 +29,8 @@ from scene_toolkit.placement.poses import resolve_poses
 from scene_toolkit.prefabs.prefab_info import PrefabCatalog
 from scene_toolkit.prefabs.prefab_loader import PlacedPrefab, place_prefab
 from scene_toolkit.scene.doors import add_doors
+from scene_toolkit.scene.materials import MaterialLibrary, share_materials
+from scene_toolkit.scene.room_finishes import add_room_floors, add_wall_finishes
 from scene_toolkit.scene.shapes import add_box
 from scene_toolkit.scene.sky import add_sky, add_sun_and_fill, use_soft_shadows
 from scene_toolkit.scene.visual_settings import SceneVisuals
@@ -62,14 +66,21 @@ def build_scene(
     scene = mujoco.MjSpec()
     scene.modelname = "scene"
 
-    add_floor(scene, layout)
-    add_daylight(scene, layout, visuals or SceneVisuals())
+    visuals = visuals or SceneVisuals()
+    ground = add_ground_material(scene, layout, visuals, catalog.materials) if catalog.materials else None
+    add_floor(scene, layout, ground)
+    add_daylight(scene, layout, visuals)
     add_ceiling(scene, layout)
     add_walls(scene, layout)
     add_corner_posts(scene, layout)
     add_doors(scene, layout)
     add_windows(scene, layout, WALL_GROUP)
+    if catalog.materials:
+        add_room_floors(scene, layout, visuals, catalog.materials)
+        add_wall_finishes(scene, layout, visuals, catalog.materials, WALL_GROUP)
     objects = add_objects(scene, layout, [*layout.objects, *(extra_objects or [])], catalog)
+    if catalog.materials:
+        share_materials(scene, catalog.materials)
 
     return BuiltScene(scene, objects)
 
@@ -83,11 +94,38 @@ def layout_area(layout: Layout) -> tuple[float, float, float, float]:
     return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) / 2, (max(ys) - min(ys)) / 2
 
 
-def add_floor(scene: mujoco.MjSpec, layout: Layout) -> None:
-    """Add a checkered floor under the whole layout, with a margin around it."""
+def add_ground_material(
+    scene: mujoco.MjSpec, layout: Layout, visuals: SceneVisuals, library: MaterialLibrary
+) -> str | None:
+    """Pick the ground's material, or a room floor's for a layout without rooms, add it to the scene and return its
+    name; None when the visuals list none.
+    """
+
+    choices = visuals.materials
+    material = choices.pick({"default": choices.ground} if layout.rooms else choices.floor, "", visuals.seed, "ground")
+    if material is not None:
+        library.add_to(scene, material)
+
+    return material
+
+
+def add_floor(scene: mujoco.MjSpec, layout: Layout, material: str | None = None) -> None:
+    """Add a floor under the whole layout, with a margin around it: checkered, or in a material.
+
+    The material must be in the scene already.
+    """
 
     center_x, center_y, half_x, half_y = layout_area(layout)
     half_x, half_y = half_x + FLOOR_MARGIN, half_y + FLOOR_MARGIN
+    if material:
+        scene.worldbody.add_geom(
+            name="floor",
+            type=mujoco.mjtGeom.mjGEOM_PLANE,
+            pos=[center_x, center_y, 0],
+            size=[half_x, half_y, 0.1],
+            material=material,
+        )
+        return
 
     # A checker texture makes it easy to see the robot move.
     scene.add_texture(
