@@ -11,7 +11,7 @@ in a browser by default, at the address it prints, because its own window crashe
 The camera follows the robot's lift; drag with the mouse to look around it and scroll to zoom.
 Studio's camera list (in the toolbar) has a free camera too, which flies with WASD/QE and mouse look;
 Ctrl + double-click the robot to follow it again.
-Studio's geom group toggles hide the walls (group 1) and show the ceiling (group 3).
+Studio's geom group toggles hide the walls (group 1) and show the ceiling (group 4).
 Close the browser tab's viewer or press Ctrl+C to stop. The simulation keeps running after the hunt until then.
 """
 

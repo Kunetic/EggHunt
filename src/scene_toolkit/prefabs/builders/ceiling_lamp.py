@@ -1,7 +1,7 @@
 """Builds a ceiling lamp: a round, glowing shade, with a spot light under it shining down into the room.
 
 The lamp's origin is the middle of its shade's bottom; hung from the ceiling, its top touches it.
-The shade is in geom group 3, with the scene's ceiling, so it hides with the ceiling in views from above.
+The shade is in geom group 4, with the scene's ceiling, so it hides with the ceiling in views from above.
 The light is named "room_light", so a scene can give all its room lights one color and brightness
 (see visual_settings.py); its own are only defaults. It casts no shadows, which keeps many lamps cheap.
 """
@@ -11,7 +11,7 @@ import mujoco
 from scene_toolkit.scene.visual_settings import ROOM_LIGHT
 
 SHADE_HEIGHT = 0.06  # Meters.
-SHADE_GROUP = 3
+SHADE_GROUP = 4
 SHADE_COLOR = [1.0, 0.97, 0.9, 1.0]
 CUTOFF = 80.0  # Degrees (always, for lights) from straight down to the cone's edge; the widest MuJoCo allows.
 SOFTNESS = 0.7  # The outer share of the cone over which the light fades out.

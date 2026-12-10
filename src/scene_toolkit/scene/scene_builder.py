@@ -10,7 +10,8 @@ Each object is a prefab from a prefab catalog, placed where its anchor puts it (
 
 Walls and corner posts are in geom group 1, so viewers can hide them
 (in MuJoCo's viewer, press 1) to look into the rooms.
-The ceiling is in geom group 3, which viewers hide until it's turned on (press 3), for views from inside the rooms.
+The ceiling is in geom group 4, which viewers hide until it's turned on (press 4), for views from inside the rooms.
+(Group 3 is left to models' collision shapes, like the robot's.)
 A second, fully see-through ceiling is always there, so the sun never shines into the rooms from above:
 Filament still draws its shadow, while viewers skip it when picking things. The classic renderer skips it entirely.
 The sky, sunlight and shadows come from the scene's visuals (see sky.py and visual_settings.py).
@@ -40,7 +41,7 @@ from scene_toolkit.scene.windows import add_windows
 FLOOR_MARGIN = 1.0  # Meters of extra floor around the outermost walls.
 WALL_GROUP = 1
 WALL_COLOR = [0.85, 0.85, 0.82, 1.0]
-CEILING_GROUP = 3
+CEILING_GROUP = 4
 CEILING_THICKNESS = 0.1  # Meters.
 CLASSIC_ROOM_LIGHT_SHARE = 0.3  # How much of its color a room light's diffuse light is, in the classic renderer.
 
